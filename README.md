@@ -9,8 +9,11 @@ Só HTML, CSS e JavaScript puro. Não tem framework nem etapa de build.
 ENDUR/
 ├─ index.html              página única
 ├─ css/styles.css          visual (tema escuro fixo)
-├─ js/data.js              ← OS TREINOS (edite aqui)
+├─ js/data.js              ← treino padrão (edite aqui ou pelo app)
 ├─ js/app.js               lógica da interface
+├─ js/icons.js             ícones em SVG
+├─ js/parser.js            leitor de treino colado em texto
+├─ js/share.js             card de compartilhamento (imagem)
 ├─ manifest.webmanifest    dados do app instalado (nome, ícones, cores)
 ├─ sw.js                   service worker (cache offline)
 ├─ icons/                  icon.svg + PNGs gerados
@@ -21,6 +24,8 @@ ENDUR/
 
 Visual no estilo de app do iPhone: barra de abas embaixo, título grande que encolhe ao rolar, janelas que sobem de baixo e tema escuro.
 
+**Perfil:** na primeira abertura o app pergunta seu nome. Ele aparece na saudação ("Boa tarde, Kaique"), no avatar e no card de compartilhamento. Dá para mudar em Ajustes.
+
 **Treino**
 - Seletor da semana SEG a SEX (Treinos A a E), com ✓ nos treinos já feitos nesta semana. O app abre no treino do dia, e no sábado e no domingo abre no Treino A.
 - Resumo do dia com anel de progresso e **cronômetro da sessão**. Ele começa ao tocar em "Iniciar treino" ou ao marcar a primeira série.
@@ -28,13 +33,27 @@ Visual no estilo de app do iPhone: barra de abas embaixo, título grande que enc
 - Cardio combinado (ex.: "Corrida na esteira · 500 m") aparece em laranja, e cada série vale um round. Exercícios com tempo (Escalada, Prancha, Remo, Air bike) têm um timer no próprio cartão.
 - Descanso flutuante acima da barra de abas (60 s / 90 s / 2 min), que começa sozinho ao marcar uma série.
 - **Concluir treino** mostra um resumo (duração, séries, exercícios) e salva no histórico.
+- **Compartilhar (estilo Strava):** ao concluir, o app gera uma imagem 1080×1350 com seu nome, treino, duração, séries, distância corrida e cargas de destaque. No iPhone o botão abre o menu de compartilhar (Instagram, WhatsApp, Salvar imagem...). Treinos antigos também podem ser compartilhados pelo Histórico.
 - Bloco de condicionamento opcional em `data.js`: EMOM, AMRAP, intervalado ou cronômetro, com contador de rounds.
 
 **Histórico:** estatísticas (treinos nesta semana, semanas seguidas, total) e lista por mês com duração e cargas.
 
 **Progresso:** escolha um exercício e veja o gráfico de evolução da carga, com recorde, primeira carga, variação e registros.
 
-**Ajustes:** descanso padrão, descanso automático, sons, manter tela ligada, exportar/importar backup e apagar dados.
+**Ajustes:** nome, **editar treinos**, **importar treino por texto**, descanso padrão, descanso automático, sons, manter tela ligada, exportar/importar backup e apagar dados.
+
+**Editar treinos pelo app:** em Ajustes → Editar treinos você muda letra, nome e cor de cada dia (até 6, de SEG a SÁB), e adiciona, remove ou reordena exercícios (séries, reps, cardio combinado e timer). Ao salvar, esse plano fica no aparelho e vale no lugar do `data.js`. "Restaurar treino padrão" volta ao `data.js`.
+
+**Importar treino por texto:** em Ajustes → Importar treino por texto, cole o treino como veio do treinador. Exemplo:
+
+```
+Treino A - Peito e Tríceps
+● Supino reto articulado - 4x8 a 10
+● Sled push and pull (3x2 ida e volta) + Corrida na esteira (3x500metros)
+● Air bike (90 segundos) + Rosca alternada com halter - 4x10 a 12
+```
+
+Cada "Treino X - nome" vira um dia. Os combinados com "+" viram exercício + cardio, e tempos ("90 segundos", "5 minutos") viram timer. O resultado abre no editor para você revisar antes de salvar.
 
 - Bipes nas trocas. O áudio é liberado no primeiro toque na tela, por exigência do iOS.
   > No iPhone o **botão de silencioso (lateral)** também silencia o Web Audio. Para ouvir os bipes, deixe o som ligado.
@@ -46,9 +65,9 @@ Os dados ficam no `localStorage` do aparelho, na chave `endur.v1`. Não tem logi
 
 ---
 
-## Editar os treinos
+## Editar o treino padrão no código
 
-Abra `js/data.js`. Cada dia tem este formato:
+O jeito mais fácil é editar pelo próprio app (veja acima). Para mudar o treino **padrão** (o que aparece para quem abre o app pela primeira vez), abra `js/data.js`. Cada dia tem este formato:
 
 ```js
 {
@@ -91,7 +110,7 @@ Use `conditioning: null` para um dia sem bloco.
 No início do `sw.js`:
 
 ```js
-const CACHE_NAME = 'endur-v4';   // → mude para 'endur-v5', depois 'endur-v6'...
+const CACHE_NAME = 'endur-v5';   // → mude para 'endur-v6', depois 'endur-v7'...
 ```
 
 O service worker serve tudo do cache (é isso que faz funcionar offline). Se a versão não mudar, o iPhone continua mostrando os arquivos antigos.
@@ -153,7 +172,7 @@ No GitHub, abra o repositório e vá em **Settings → Pages**. Em *Build and de
 
 ### Publicar alterações
 
-1. Suba a versão do cache no `sw.js` (ex.: `endur-v4` → `endur-v5`).
+1. Suba a versão do cache no `sw.js` (ex.: `endur-v5` → `endur-v6`).
 2. No PowerShell, dentro da pasta `ENDUR`, rode um comando de cada vez:
 
 ```powershell

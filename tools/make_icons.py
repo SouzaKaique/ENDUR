@@ -1,5 +1,5 @@
 """
-Gera os ícones PNG do ENDUR (kettlebell laranja com degradê sobre fundo grafite).
+Gera os ícones PNG do ENDUR: fundo laranja em degradê com kettlebell claro.
 O desenho é o mesmo do icons/icon.svg.
 
 Como rodar (na pasta ENDUR, no PowerShell):
@@ -19,47 +19,39 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "icons"
-SS = 4  # supersampling para bordas suaves
+SS = 4  # supersampling
 
-BG_CENTER = (34, 36, 43)   # brilho sutil no centro
-BG_EDGE = (16, 17, 20)     # #101114
-OR_TOP = (255, 146, 84)    # laranja claro
-OR_BOTTOM = (240, 78, 24)  # laranja escuro (#ff6a2b no meio)
+BG_A = (255, 140, 66)    # topo-esquerda
+BG_B = (226, 58, 12)     # base-direita
+BELL_TOP = (255, 255, 255)
+BELL_BOTTOM = (255, 228, 212)
 
 
-def radial_bg(size: int) -> Image.Image:
-    """Fundo grafite com um brilho radial suave atrás do símbolo."""
-    small = 64
+def diagonal_gradient(size: int, a, b) -> Image.Image:
+    small = 128
     img = Image.new("RGB", (small, small))
     px = img.load()
-    c = small / 2
     for y in range(small):
         for x in range(small):
-            d = min(1.0, (((x - c) ** 2 + (y - c * 0.9) ** 2) ** 0.5) / (small * 0.62))
-            px[x, y] = tuple(round(BG_CENTER[i] + (BG_EDGE[i] - BG_CENTER[i]) * d) for i in range(3))
+            t = min(1.0, max(0.0, (x * 0.45 + y * 0.85) / (small * 1.3)))
+            px[x, y] = tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(3))
     return img.resize((size, size), Image.BICUBIC)
 
 
 def vertical_gradient(size: int, top, bottom, y0: float, y1: float) -> Image.Image:
-    grad = Image.new("RGB", (1, 256))
-    for i in range(256):
-        t = i / 255
-        grad.putpixel((0, i), tuple(round(top[k] + (bottom[k] - top[k]) * t) for k in range(3)))
-    h = max(1, round(y1 - y0))
-    strip = grad.resize((size, h), Image.BICUBIC)
-    full = Image.new("RGB", (size, size), bottom)
-    full.paste(Image.new("RGB", (size, max(0, round(y0))), top), (0, 0))
-    full.paste(strip, (0, max(0, round(y0))))
-    return full
+    col = Image.new("RGB", (1, size))
+    for y in range(size):
+        t = 0.0 if y <= y0 else 1.0 if y >= y1 else (y - y0) / (y1 - y0)
+        col.putpixel((0, y), tuple(round(top[i] + (bottom[i] - top[i]) * t) for i in range(3)))
+    return col.resize((size, size))
 
 
 def draw_icon(size: int, scale: float = 1.0) -> Image.Image:
     big = size * SS
     k = big / 512
 
-    # converte coordenadas do espaço 512 (centro em 256, 280) aplicando a escala
     def P(x, y):
-        return ((256 + (x - 256) * scale) * k, (280 + (y - 280) * scale) * k)
+        return ((256 + (x - 256) * scale) * k, (276 + (y - 276) * scale) * k)
 
     def L(v):
         return v * scale * k
@@ -69,44 +61,42 @@ def draw_icon(size: int, scale: float = 1.0) -> Image.Image:
         c, d = P(x1, y1)
         return [a, b, c, d]
 
-    # ---- máscara do kettlebell ----
+    img = diagonal_gradient(big, BG_A, BG_B)
+
+    # brilho suave no topo do fundo
+    glow = Image.new("L", (big, big), 0)
+    ImageDraw.Draw(glow).ellipse([-big * 0.3, -big * 0.75, big * 1.3, big * 0.45], fill=255)
+    glow = glow.filter(ImageFilter.GaussianBlur(big * 0.08)).point(lambda v: int(v * 0.22))
+    img.paste(Image.new("RGB", (big, big), (255, 255, 255)), (0, 0), glow)
+
+    # máscara do kettlebell
     mask = Image.new("L", (big, big), 0)
     m = ImageDraw.Draw(mask)
-    # alça (formato de estádio) com janela
-    m.rounded_rectangle(box(146, 84, 366, 270), radius=L(96), fill=255)
-    m.rounded_rectangle(box(196, 130, 316, 270), radius=L(58), fill=0)
-    # corpo
-    m.ellipse(box(122, 182, 390, 450), fill=255)
-    # base reta
-    m.rectangle(box(100, 430, 412, 470), fill=0)
-    m.rounded_rectangle(box(176, 418, 336, 446), radius=L(12), fill=255)
+    m.rounded_rectangle(box(156, 96, 356, 268), radius=L(90), fill=255)   # alça
+    m.rounded_rectangle(box(202, 138, 310, 268), radius=L(52), fill=0)    # janela da alça
+    m.ellipse(box(132, 186, 380, 434), fill=255)                          # corpo
+    m.rectangle(box(100, 414, 412, 460), fill=0)                          # corta a base
+    m.rounded_rectangle(box(184, 402, 328, 428), radius=L(11), fill=255)  # base reta
 
-    img = radial_bg(big)
+    # sombra projetada
+    sh = mask.filter(ImageFilter.GaussianBlur(L(16)))
+    sh = ImageChops.offset(sh, 0, round(L(16))).point(lambda v: int(v * 0.32))
+    img.paste(Image.new("RGB", (big, big), (120, 24, 0)), (0, 0), sh)
 
-    # sombra suave sob o símbolo
-    shadow = mask.filter(ImageFilter.GaussianBlur(L(18)))
-    shadow = ImageChops.offset(shadow, 0, round(L(14)))
-    img.paste(Image.new("RGB", (big, big), (0, 0, 0)), (0, 0), shadow.point(lambda v: int(v * 0.55)))
+    # kettlebell em degradê claro
+    _, y0 = P(0, 96)
+    _, y1 = P(0, 428)
+    img.paste(vertical_gradient(big, BELL_TOP, BELL_BOTTOM, y0, y1), (0, 0), mask)
 
-    # preenchimento em degradê
-    _, top_y = P(0, 84)
-    _, bot_y = P(0, 446)
-    fill = vertical_gradient(big, OR_TOP, OR_BOTTOM, top_y, bot_y)
-    img.paste(fill, (0, 0), mask)
-
-    # brilho no corpo (reflexo no canto superior esquerdo)
-    hl = Image.new("L", (big, big), 0)
-    ImageDraw.Draw(hl).ellipse(box(168, 220, 262, 300), fill=255)
-    hl = hl.filter(ImageFilter.GaussianBlur(L(16)))
-    hl = ImageChops.multiply(hl, mask).point(lambda v: int(v * 0.35))
-    img.paste(Image.new("RGB", (big, big), (255, 230, 210)), (0, 0), hl)
-
-    # faixa escura discreta perto da base (dá volume)
-    band = Image.new("L", (big, big), 0)
-    ImageDraw.Draw(band).ellipse(box(150, 360, 362, 470), fill=255)
-    band = band.filter(ImageFilter.GaussianBlur(L(22)))
-    band = ImageChops.multiply(band, mask).point(lambda v: int(v * 0.25))
-    img.paste(Image.new("RGB", (big, big), (120, 30, 0)), (0, 0), band)
+    # "E" de ENDUR vazado no corpo
+    e = Image.new("L", (big, big), 0)
+    d = ImageDraw.Draw(e)
+    d.rounded_rectangle(box(222, 262, 246, 368), radius=L(6), fill=255)  # haste
+    d.rounded_rectangle(box(222, 262, 296, 284), radius=L(6), fill=255)  # topo
+    d.rounded_rectangle(box(222, 304, 284, 326), radius=L(6), fill=255)  # meio
+    d.rounded_rectangle(box(222, 346, 296, 368), radius=L(6), fill=255)  # base
+    e = ImageChops.multiply(e, mask)
+    img.paste(diagonal_gradient(big, BG_A, BG_B), (0, 0), e)
 
     return img.resize((size, size), Image.LANCZOS)
 
@@ -118,7 +108,7 @@ def main() -> None:
         (ROOT / "apple-touch-icon.png", 180, 1.0),
         (OUT / "icon-192.png", 192, 1.0),
         (OUT / "icon-512.png", 512, 1.0),
-        (OUT / "icon-maskable-512.png", 512, 0.74),  # cabe no círculo seguro de 80%
+        (OUT / "icon-maskable-512.png", 512, 0.76),
     ]
     for path, size, scale in targets:
         draw_icon(size, scale).convert("RGB").save(path, "PNG", optimize=True)

@@ -10,9 +10,9 @@
 
   <!-- PWA / iPhone -->
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=3">
-  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=3">
-  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=3">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=4">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=4">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=4">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="ENDUR">
@@ -27,8 +27,13 @@
 
   <main id="main">
     <!-- ================= Treino ================= -->
-    <section id="view-treino" class="view" data-title="Treino">
+    <section id="view-treino" class="view">
       <div id="installHint"></div>
+
+      <div class="greet-row">
+        <p class="greet" id="greet"></p>
+        <button type="button" class="avatar press" id="avatarBtn" aria-label="Perfil"></button>
+      </div>
 
       <div class="large-title">
         <p class="eyebrow" id="dayEyebrow"></p>
@@ -46,20 +51,20 @@
       <div id="condBlock"></div>
 
       <div class="day-actions">
-        <button type="button" id="btnFinish" class="btn btn-primary btn-block">Concluir treino</button>
-        <button type="button" id="btnResetDay" class="btn btn-plain">Recomeçar o dia</button>
+        <button type="button" id="btnFinish" class="btn btn-primary btn-block"></button>
+        <button type="button" id="btnResetDay" class="btn btn-plain"></button>
       </div>
     </section>
 
     <!-- ================= Histórico ================= -->
-    <section id="view-historico" class="view" data-title="Histórico" hidden>
+    <section id="view-historico" class="view" hidden>
       <div class="large-title"><h1>Histórico</h1></div>
       <div class="stats" id="histStats"></div>
       <div id="historyList"></div>
     </section>
 
     <!-- ================= Progresso ================= -->
-    <section id="view-progresso" class="view" data-title="Progresso" hidden>
+    <section id="view-progresso" class="view" hidden>
       <div class="large-title"><h1>Progresso</h1><p class="lt-sub">Evolução de carga por exercício</p></div>
       <div class="select-wrap">
         <select class="select" id="progressSelect" aria-label="Exercício"></select>
@@ -69,54 +74,24 @@
     </section>
 
     <!-- ================= Ajustes ================= -->
-    <section id="view-ajustes" class="view" data-title="Ajustes" hidden>
+    <section id="view-ajustes" class="view" hidden>
       <div class="large-title"><h1>Ajustes</h1></div>
+      <div id="settingsContent"></div>
+    </section>
 
-      <p class="section-label">Treino</p>
-      <div class="card settings">
-        <div class="setting">
-          <div class="setting-text"><div class="setting-title">Descanso padrão</div></div>
-          <div class="segmented" id="setRest">
-            <button type="button" data-rest="60">60s</button>
-            <button type="button" data-rest="90">90s</button>
-            <button type="button" data-rest="120">2min</button>
-          </div>
-        </div>
-        <label class="setting">
-          <div class="setting-text"><div class="setting-title">Descanso automático</div><div class="setting-desc">Inicia ao marcar uma série</div></div>
-          <span class="switch"><input type="checkbox" id="setAutoRest"><span></span></span>
-        </label>
-        <label class="setting">
-          <div class="setting-text"><div class="setting-title">Sons</div><div class="setting-desc">Bipes nos timers (desligue o modo silencioso do iPhone)</div></div>
-          <span class="switch"><input type="checkbox" id="setSound"><span></span></span>
-        </label>
-        <label class="setting">
-          <div class="setting-text"><div class="setting-title">Manter tela ligada</div><div class="setting-desc">Durante o treino, se o aparelho suportar</div></div>
-          <span class="switch"><input type="checkbox" id="setWake"><span></span></span>
-        </label>
+    <!-- ================= Editor de treinos ================= -->
+    <section id="view-editor" class="view" hidden>
+      <div class="editor-bar">
+        <button type="button" class="btn btn-plain editor-back" id="edBack"></button>
+        <button type="button" class="btn btn-sm btn-primary" id="edSave">Salvar</button>
       </div>
-
-      <p class="section-label">Dados</p>
-      <div class="card settings">
-        <div class="setting"><button type="button" class="setting-btn" id="btnExport">Exportar backup (.json)</button></div>
-        <div class="setting">
-          <label class="setting-btn file-btn">Importar backup
-            <input type="file" id="fileImport" accept="application/json,.json">
-          </label>
-        </div>
-        <div class="setting"><button type="button" class="setting-btn danger" id="btnWipe">Apagar todos os dados</button></div>
-      </div>
-      <p class="setting-desc" style="margin:8px 4px 0">Os dados ficam só neste aparelho. Faça backup de vez em quando e salve no app Arquivos.</p>
-
-      <div class="about">
-        <img src="./icons/icon-192.png?v=3" alt="">
-        ENDUR · versão <span id="appVersion"></span><br>Híbrido Hyrox + hipertrofia
-      </div>
+      <div class="large-title"><h1>Editar treinos</h1><p class="lt-sub">Dias, exercícios, séries e cardio</p></div>
+      <div id="editorContent"></div>
     </section>
   </main>
 
   <!-- Dock de descanso -->
-  <div class="dock" id="dock">
+  <div class="dock" id="dock" hidden>
     <div class="dock-progress" id="dockProgress"></div>
     <div class="dock-info">
       <span class="dock-label" id="restLabel">Descanso</span>
@@ -132,28 +107,17 @@
 
   <!-- Tab bar -->
   <nav class="tabbar" id="tabbar" aria-label="Navegação">
-    <button type="button" class="tab is-active" data-view="treino">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/></svg>
-      Treino
-    </button>
-    <button type="button" class="tab" data-view="historico">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
-      Histórico
-    </button>
-    <button type="button" class="tab" data-view="progresso">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19h16"/><path d="m5 15 4.5-4.5 3.5 3L19 7"/><path d="M15 7h4v4"/></svg>
-      Progresso
-    </button>
-    <button type="button" class="tab" data-view="ajustes">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
-      Ajustes
-    </button>
+    <button type="button" class="tab is-active" data-view="treino"><span data-icon="dumbbell"></span>Treino</button>
+    <button type="button" class="tab" data-view="historico"><span data-icon="calendar"></span>Histórico</button>
+    <button type="button" class="tab" data-view="progresso"><span data-icon="chart"></span>Progresso</button>
+    <button type="button" class="tab" data-view="ajustes"><span data-icon="sliders"></span>Ajustes</button>
   </nav>
 
   <!-- Folha modal -->
   <div class="sheet-backdrop" id="sheetBackdrop" hidden></div>
   <div class="sheet" id="sheet" role="dialog" aria-modal="true" hidden>
     <div class="sheet-grabber"></div>
+    <div class="sheet-icon" id="sheetIcon" hidden></div>
     <h2 class="sheet-title" id="sheetTitle"></h2>
     <p class="sheet-msg" id="sheetMsg"></p>
     <div class="sheet-content" id="sheetContent"></div>
@@ -162,7 +126,10 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+  <script src="./js/icons.js"></script>
   <script src="./js/data.js"></script>
+  <script src="./js/parser.js"></script>
+  <script src="./js/share.js"></script>
   <script src="./js/app.js"></script>
 </body>
 </html>
