@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>ENDUR</title>
+  <meta name="description" content="ENDUR — treino híbrido Hyrox + hipertrofia">
+  <meta name="theme-color" content="#101114">
+  <meta name="color-scheme" content="dark">
+
+  <!-- PWA / iPhone -->
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="ENDUR">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="format-detection" content="telephone=no">
+
+  <link rel="stylesheet" href="./css/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-row">
+      <div>
+        <h1 class="brand">ENDUR</h1>
+        <p class="subtitle">Híbrido Hyrox + hipertrofia</p>
+      </div>
+      <div class="view-switch" role="tablist" aria-label="Tela">
+        <button type="button" class="view-btn is-active" data-view="treino" role="tab" aria-selected="true">Treino</button>
+        <button type="button" class="view-btn" data-view="historico" role="tab" aria-selected="false">Histórico</button>
+      </div>
+    </div>
+    <nav class="day-tabs" id="dayTabs" role="tablist" aria-label="Dias da semana"></nav>
+  </header>
+
+  <main id="main">
+    <!-- Tela: Treino -->
+    <section id="viewTreino" class="view">
+      <div id="dayHeader" class="day-header"></div>
+
+      <div class="progress-card">
+        <div class="progress-top">
+          <span id="progressText">0 de 0 séries feitas</span>
+          <span id="progressPct">0%</span>
+        </div>
+        <div class="progress-bar"><div id="progressFill" class="progress-fill"></div></div>
+      </div>
+
+      <div id="exerciseList" class="exercise-list"></div>
+
+      <div id="condBlock"></div>
+
+      <div class="day-actions">
+        <button type="button" id="btnFinish" class="btn btn-primary">Concluir treino</button>
+        <button type="button" id="btnResetDay" class="btn btn-ghost">Recomeçar o dia</button>
+      </div>
+
+      <p id="footerNote" class="footer-note"></p>
+    </section>
+
+    <!-- Tela: Histórico -->
+    <section id="viewHistorico" class="view" hidden>
+      <div class="history-head">
+        <h2 class="section-title">Histórico</h2>
+        <p class="muted">Seus dados ficam só neste aparelho. Faça backup de vez em quando.</p>
+        <div class="backup-actions">
+          <button type="button" id="btnExport" class="btn btn-secondary">Exportar dados</button>
+          <label class="btn btn-secondary file-btn">
+            Importar dados
+            <input type="file" id="fileImport" accept="application/json,.json">
+          </label>
+        </div>
+      </div>
+      <div id="historyList" class="history-list"></div>
+    </section>
+  </main>
+
+  <!-- Rodapé fixo: descanso -->
+  <footer class="rest-bar" id="restBar">
+    <div class="rest-display">
+      <span class="rest-label" id="restLabel">Descanso</span>
+      <span class="rest-time" id="restTime">1:30</span>
+    </div>
+    <div class="rest-presets" role="group" aria-label="Tempo de descanso">
+      <button type="button" class="rest-preset" data-rest="60">60s</button>
+      <button type="button" class="rest-preset" data-rest="90">90s</button>
+      <button type="button" class="rest-preset" data-rest="120">2min</button>
+    </div>
+    <button type="button" class="rest-toggle" id="restToggle" aria-label="Iniciar descanso">▶</button>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="./js/data.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>

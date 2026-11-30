@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- ENDUR: kettlebell laranja sobre grafite -->
+  <rect width="512" height="512" fill="#101114"/>
+  <g fill="#ff6a2b">
+    <!-- alça -->
+    <ellipse cx="256" cy="196" rx="112" ry="86" fill="none" stroke="#ff6a2b" stroke-width="38"/>
+    <!-- corpo -->
+    <circle cx="256" cy="318" r="120"/>
+    <!-- base -->
+    <rect x="176" y="414" width="160" height="30" rx="12"/>
+  </g>
+</svg>
