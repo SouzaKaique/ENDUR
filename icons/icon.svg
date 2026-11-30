@@ -1,12 +1,31 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <!-- ENDUR: kettlebell laranja sobre grafite -->
-  <rect width="512" height="512" fill="#101114"/>
-  <g fill="#ff6a2b">
-    <!-- alça -->
-    <ellipse cx="256" cy="196" rx="112" ry="86" fill="none" stroke="#ff6a2b" stroke-width="38"/>
-    <!-- corpo -->
-    <circle cx="256" cy="318" r="120"/>
-    <!-- base -->
-    <rect x="176" y="414" width="160" height="30" rx="12"/>
+  <!-- ENDUR: kettlebell laranja em degradê sobre grafite (mesmo desenho de tools/make_icons.py) -->
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="62%">
+      <stop offset="0" stop-color="#22242b"/>
+      <stop offset="1" stop-color="#101114"/>
+    </radialGradient>
+    <linearGradient id="orange" x1="0" y1="84" x2="0" y2="446" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ff9254"/>
+      <stop offset="1" stop-color="#f04e18"/>
+    </linearGradient>
+    <radialGradient id="shine" cx="215" cy="260" r="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffe6d2" stop-opacity=".4"/>
+      <stop offset="1" stop-color="#ffe6d2" stop-opacity="0"/>
+    </radialGradient>
+    <mask id="window">
+      <rect width="512" height="512" fill="#fff"/>
+      <rect x="196" y="130" width="120" height="140" rx="58" fill="#000"/>
+    </mask>
+    <clipPath id="flat">
+      <rect x="0" y="0" width="512" height="430"/>
+    </clipPath>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <g fill="url(#orange)">
+    <rect x="146" y="84" width="220" height="186" rx="96" mask="url(#window)"/>
+    <circle cx="256" cy="316" r="134" clip-path="url(#flat)"/>
+    <rect x="176" y="418" width="160" height="28" rx="12"/>
   </g>
+  <circle cx="256" cy="316" r="134" fill="url(#shine)" clip-path="url(#flat)"/>
 </svg>

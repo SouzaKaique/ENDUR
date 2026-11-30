@@ -82,7 +82,7 @@ Use `conditioning: null` para um dia sem bloco.
 No início do `sw.js`:
 
 ```js
-const CACHE_NAME = 'endur-v2';   // → mude para 'endur-v3', depois 'endur-v4'...
+const CACHE_NAME = 'endur-v3';   // → mude para 'endur-v4', depois 'endur-v5'...
 ```
 
 O service worker serve tudo do cache (é isso que faz funcionar offline). Se a versão não mudar, o iPhone continua mostrando os arquivos antigos.
@@ -144,7 +144,7 @@ No GitHub, abra o repositório e vá em **Settings → Pages**. Em *Build and de
 
 ### Publicar alterações
 
-1. Suba a versão do cache no `sw.js` (ex.: `endur-v2` → `endur-v3`).
+1. Suba a versão do cache no `sw.js` (ex.: `endur-v3` → `endur-v4`).
 2. No PowerShell, dentro da pasta `ENDUR`, rode um comando de cada vez:
 
 ```powershell
