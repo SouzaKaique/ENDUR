@@ -98,11 +98,11 @@
     return null;
   }
 
-  /** Domingo (0) → segunda; segunda (1) → índice 0 … sábado (6) → índice 5 */
+  /** Segunda (1) → 1º dia … ; domingo ou dia sem treino (ex.: sábado com 5 dias) → 1º dia */
   function todayDayId() {
     var dow = new Date().getDay();
     var idx = dow === 0 ? 0 : dow - 1;
-    return DAYS[Math.min(idx, DAYS.length - 1)].id;
+    return (DAYS[idx] || DAYS[0]).id;
   }
 
   var toastTimer = null;
@@ -271,7 +271,11 @@
             '<h3 class="ex-name">' + esc(ex.name) + '</h3>' +
             '<span class="ex-scheme">' + (ex.sets > 1 ? esc(ex.sets) + '×' : '') + esc(ex.reps) + '</span>' +
           '</div>' +
+          (ex.cardio ? '<p class="ex-cardio">+ ' + esc(ex.cardio) + '</p>' : '') +
           (ex.note ? '<p class="ex-note">' + esc(ex.note) + '</p>' : '') +
+          (ex.timer ? '<button type="button" class="ex-timer" data-timer="' + esc(ex.id) + '">' +
+            '<span class="ex-timer-label">⏱ ' + esc(ex.timer.label || 'Timer') + '</span>' +
+            '<span class="ex-timer-time" data-timer-time="' + esc(ex.id) + '">' + fmt(ex.timer.seconds) + '</span></button>' : '') +
           '<div class="sets">' + btns + '</div>' +
           '<div class="ex-fields">' +
             '<label class="field">' +
@@ -291,6 +295,7 @@
     }).join('');
 
     renderCond(day);
+    updateExTimersUI(false);
     renderProgress();
     $('footerNote').textContent = DATA.footer || '';
     saveState();
@@ -314,7 +319,7 @@
     var box = $('condBlock');
     var c = day.conditioning;
     if (!c) {
-      box.innerHTML = '<section class="cond is-none"><p class="cond-label">Só musculação</p><p class="cond-title">Sem cardio</p></section>';
+      box.innerHTML = '';
       return;
     }
     box.innerHTML = '' +
@@ -557,18 +562,78 @@
   }
 
   /* =========================================================
+   * Timer do exercício (ex.: Remo 90 s, Escalada 5 min)
+   * ======================================================= */
+  var exTimers = {}; // "dia|exercicio" -> { running, endAt, lastKey, finished }
+
+  function exTimerKey(dayId, exId) { return dayId + '|' + exId; }
+
+  function findExercise(day, exId) {
+    for (var i = 0; i < day.exercises.length; i++) if (day.exercises[i].id === exId) return day.exercises[i];
+    return null;
+  }
+
+  function toggleExTimer(exId) {
+    var day = findDay(currentDayId);
+    var ex = findExercise(day, exId);
+    if (!ex || !ex.timer) return;
+    var key = exTimerKey(day.id, exId);
+    var t = exTimers[key];
+    unlockAudio();
+    requestWakeLock();
+    if (t && t.running) {
+      delete exTimers[key];
+    } else {
+      exTimers[key] = { running: true, endAt: Date.now() + ex.timer.seconds * 1000, lastKey: null, finished: false };
+      beepLong();
+      ensureTicking();
+    }
+    updateExTimersUI(false);
+  }
+
+  function updateExTimersUI(withSound) {
+    for (var key in exTimers) {
+      var t = exTimers[key];
+      if (!t.running) continue;
+      var left = (t.endAt - Date.now()) / 1000;
+      if (left <= 0) {
+        t.running = false;
+        t.finished = true;
+        if (withSound) beepDone();
+      } else {
+        var s = Math.ceil(left);
+        if (withSound && s <= 3 && t.lastKey !== s) { t.lastKey = s; beepShort(); }
+      }
+    }
+    var day = findDay(currentDayId);
+    Array.prototype.forEach.call(document.querySelectorAll('.ex-timer'), function (btn) {
+      var exId = btn.getAttribute('data-timer');
+      var ex = findExercise(day, exId);
+      var t = exTimers[exTimerKey(day.id, exId)];
+      var timeEl = btn.querySelector('.ex-timer-time');
+      btn.classList.toggle('is-running', !!(t && t.running));
+      btn.classList.toggle('is-finished', !!(t && t.finished));
+      if (t && t.running) timeEl.textContent = fmt((t.endAt - Date.now()) / 1000);
+      else if (t && t.finished) timeEl.textContent = 'Fim!';
+      else timeEl.textContent = fmt(ex.timer.seconds);
+    });
+  }
+
+  /* =========================================================
    * Loop de atualização (baseado em Date.now, resiste a pausas)
    * ======================================================= */
   var tickHandle = null;
 
   function anyRunning() {
     if (rest.running) return true;
+    for (var x in exTimers) if (exTimers[x].running) return true;
     for (var k in condTimers) if (condTimers[k].running) return true;
     return false;
   }
 
   function tick() {
     updateRestUI(true);
+    updateExTimersUI(true);
     // timers de outros dias continuam contando; só o do dia aberto é exibido
     for (var k in condTimers) {
       var t = condTimers[k];
@@ -785,6 +850,8 @@
 
     // séries
     $('exerciseList').addEventListener('click', function (e) {
+      var tb = e.target.closest('.ex-timer');
+      if (tb) { toggleExTimer(tb.getAttribute('data-timer')); return; }
       var b = e.target.closest('.set-btn');
       if (!b) return;
       var exId = b.getAttribute('data-ex');

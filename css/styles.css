@@ -105,7 +105,8 @@ button { cursor: pointer; touch-action: manipulation; }
 
 .day-tabs {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   gap: 6px;
   margin-top: 12px;
 }
@@ -225,6 +226,39 @@ main {
 }
 
 .ex-note { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+
+.ex-cardio {
+  margin: 6px 0 0;
+  color: var(--cond);
+  font-weight: 800;
+  font-size: 14px;
+}
+
+.ex-timer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 10px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 2px solid var(--cond);
+  background: transparent;
+  color: var(--cond);
+  font-weight: 800;
+  font-size: 15px;
+}
+
+.ex-timer-time {
+  font-size: 20px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.ex-timer.is-running { background: var(--cond); color: #0b0c0f; }
+.ex-timer.is-finished { border-color: var(--ok); color: var(--ok); }
 
 .sets {
   display: flex;

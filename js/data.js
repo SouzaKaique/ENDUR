@@ -1,8 +1,11 @@
 /*
  * ENDUR — dados dos treinos
  * --------------------------------------------------------------
- * Edite aqui os dias, exercícios e o bloco de condicionamento.
- * Depois de editar, suba a versão do cache em sw.js (ex.: endur-v1 → endur-v2).
+ * Edite aqui os dias e exercícios.
+ * Depois de editar, suba a versão do cache em sw.js (ex.: endur-v2 → endur-v3).
+ *
+ * A ordem dos dias segue a semana: 1º = segunda, 2º = terça...
+ * No fim de semana (ou em qualquer dia sem treino), o app abre no 1º.
  *
  * Campos de cada dia:
  *   id      → identificador único (não mude depois de usar, senão perde o progresso salvo)
@@ -10,133 +13,97 @@
  *   title   → nome do treino
  *   color   → "forca" (azul), "cond" (laranja) ou "bracos" (verde-limão)
  *   exercises → lista de exercícios:
- *       id    → identificador único dentro do dia (usado para salvar cargas e histórico)
- *       name  → nome exibido
- *       sets  → número de séries (gera os botões 1, 2, 3…)
- *       reps  → repetições/distância/tempo (texto livre)
- *       note  → observação opcional
- *   conditioning → bloco do timer (ou null se não tiver):
- *       label → título pequeno (ex.: "Condicionamento")
- *       title → resumo do bloco
- *       desc  → detalhes opcionais
- *       timer → um dos tipos:
+ *       id     → identificador único (usado para salvar cargas e histórico)
+ *       name   → nome exibido
+ *       sets   → número de séries/rounds (gera os botões 1, 2, 3…)
+ *       reps   → repetições/distância/tempo (texto livre)
+ *       cardio → opcional: parte de cardio combinada, feita a cada série (aparece em laranja)
+ *       timer  → opcional: { seconds: 90, label: "Remo" } → botão de contagem regressiva no cartão
+ *       note   → observação opcional
+ *   conditioning → bloco de timer no fim do dia (opcional, use null se não tiver):
+ *       { label, title, desc, timer }, com timer de um destes tipos:
  *         { type: "emom",     minutes: 12, stations: ["A", "B", "C"] }
  *         { type: "amrap",    minutes: 12 }
  *         { type: "interval", work: 20, rest: 40, rounds: 10, workLabel: "Forte", restLabel: "Leve" }
  *         { type: "stopwatch", rounds: 5 }   // rounds = meta (opcional)
  */
+var CORRIDA = "Corrida na esteira · 500 m";
+
 window.ENDUR_DATA = {
-  footer: "Aquecimento 5–8 min antes de todo treino · 75–90 min por sessão",
+  footer: "",
   days: [
     {
       id: "seg",
       label: "SEG",
-      title: "Empurrar + tríceps",
+      title: "Treino A · Peito e tríceps",
       color: "forca",
       exercises: [
-        { id: "supino-reto", name: "Supino reto", sets: 4, reps: "6–8" },
-        { id: "supino-incl-halter", name: "Supino inclinado halter", sets: 3, reps: "8–10" },
-        { id: "desenv-halter", name: "Desenvolvimento halter", sets: 3, reps: "8–10" },
-        { id: "elev-lateral-polia", name: "Elevação lateral polia", sets: 3, reps: "12–15" },
-        { id: "triceps-testa-frances", name: "Tríceps testa + francês polia", sets: 3, reps: "10–12", note: "Bi-set: um logo após o outro" }
+        { id: "supino-reto-articulado", name: "Supino reto articulado", sets: 4, reps: "8–10" },
+        { id: "supino-incl-barra", name: "Supino inclinado barra", sets: 4, reps: "8–10" },
+        { id: "sled-push-pull", name: "Sled push & pull", sets: 3, reps: "2 ida e volta", cardio: CORRIDA },
+        { id: "triceps-frances-halter", name: "Tríceps francês com halter", sets: 4, reps: "10–12" },
+        { id: "elev-lateral-halter", name: "Elevação lateral com halter", sets: 3, reps: "10–12", cardio: "Escalada · 5 min", timer: { seconds: 300, label: "Escalada" } }
       ],
-      conditioning: {
-        label: "Condicionamento",
-        title: "EMOM 12'",
-        desc: "Wall ball · Airbike · KB swing — troca de estação a cada minuto",
-        timer: { type: "emom", minutes: 12, stations: ["Wall ball", "Airbike", "KB swing"] }
-      }
+      conditioning: null
     },
     {
       id: "ter",
       label: "TER",
-      title: "Pernas + trenó + corrida",
+      title: "Treino B · Costas e bíceps",
       color: "forca",
       exercises: [
-        { id: "agachamento", name: "Agachamento", sets: 4, reps: "6–8" },
-        { id: "leg-press", name: "Leg press", sets: 3, reps: "10–12" },
-        { id: "afundo-kb", name: "Afundo com KB", sets: 3, reps: "20 passos" },
-        { id: "cadeira-flexora", name: "Cadeira flexora", sets: 3, reps: "10–12" }
+        { id: "remada-baixa-unilateral", name: "Remada baixa unilateral máquina", sets: 4, reps: "8–10" },
+        { id: "prancha", name: "Prancha", sets: 3, reps: "1 min", cardio: CORRIDA, timer: { seconds: 60, label: "Prancha" } },
+        { id: "remada-pronada-articulada", name: "Remada pronada articulada", sets: 4, reps: "8–10" },
+        { id: "puxada-pronada-articulada", name: "Puxada pronada articulada", sets: 4, reps: "10–12" },
+        { id: "wall-ball", name: "Wall ball", sets: 3, reps: "15", cardio: CORRIDA },
+        { id: "rosca-scott", name: "Rosca Scott", sets: 4, reps: "10–12" }
       ],
-      conditioning: {
-        label: "Condicionamento",
-        title: "5 rounds",
-        desc: "Sled push/pull 20 m + 400 m trote",
-        timer: { type: "stopwatch", rounds: 5 }
-      }
+      conditioning: null
     },
     {
       id: "qua",
       label: "QUA",
-      title: "Puxar + bíceps",
-      color: "forca",
+      title: "Treino C · Ombro + abdômen + panturrilha",
+      color: "cond",
       exercises: [
-        { id: "puxada-pronada", name: "Puxada pronada", sets: 4, reps: "8–10" },
-        { id: "remada-curvada", name: "Remada curvada", sets: 4, reps: "8" },
-        { id: "remada-unilateral", name: "Remada unilateral", sets: 3, reps: "10" },
-        { id: "facepull", name: "Facepull", sets: 3, reps: "15" },
-        { id: "rosca-direta-martelo", name: "Rosca direta + martelo", sets: 3, reps: "10–12", note: "Bi-set" }
+        { id: "flexao-chao", name: "Flexão de braço no chão", sets: 3, reps: "10", cardio: CORRIDA },
+        { id: "thruster-halter", name: "Thruster com halter", sets: 3, reps: "20", cardio: "Remo · 90 s", timer: { seconds: 90, label: "Remo" } },
+        { id: "elev-lateral-polia", name: "Elevação lateral na polia", sets: 4, reps: "8–10" },
+        { id: "elev-frontal-alternada", name: "Elevação frontal alternada (halter, pegada neutra)", sets: 3, reps: "10–12", cardio: CORRIDA },
+        { id: "facepull", name: "Facepull", sets: 3, reps: "10–12" },
+        { id: "panturrilha-leg-horizontal", name: "Panturrilha no leg horizontal", sets: 3, reps: "10–12" }
       ],
-      conditioning: {
-        label: "Condicionamento",
-        title: "AMRAP 12'",
-        desc: "Farmer 40 m · Remo 250 m · KB swing",
-        timer: { type: "amrap", minutes: 12 }
-      }
+      conditioning: null
     },
     {
       id: "qui",
       label: "QUI",
-      title: "Motor (simulado Hyrox)",
-      color: "cond",
+      title: "Treino D · Membros inferiores completo",
+      color: "forca",
       exercises: [
-        { id: "est-sled-push", name: "500 m corrida + Sled push", sets: 1, reps: "1 round" },
-        { id: "est-wall-ball", name: "500 m corrida + Wall ball", sets: 1, reps: "1 round" },
-        { id: "est-farmer", name: "500 m corrida + Farmer", sets: 1, reps: "1 round" },
-        { id: "est-afundo", name: "500 m corrida + Afundo", sets: 1, reps: "1 round" },
-        { id: "est-sled-pull", name: "500 m corrida + Sled pull", sets: 1, reps: "1 round" },
-        { id: "est-remo", name: "500 m corrida + Remo 500 m", sets: 1, reps: "1 round" },
-        { id: "prancha", name: "Core: prancha", sets: 3, reps: "45 s" },
-        { id: "abdominal-polia", name: "Core: abdominal polia", sets: 3, reps: "15" },
-        { id: "elev-pernas", name: "Core: elevação de pernas", sets: 3, reps: "12" }
+        { id: "agachamento-smith-livre", name: "Agachamento Smith ou livre", sets: 4, reps: "8–10" },
+        { id: "elevacao-pelvica", name: "Elevação pélvica", sets: 3, reps: "10–12" },
+        { id: "cadeira-extensora", name: "Cadeira extensora", sets: 4, reps: "10–12" },
+        { id: "avanco", name: "Avanço", sets: 3, reps: "12", cardio: CORRIDA },
+        { id: "cadeira-flexora", name: "Cadeira flexora", sets: 4, reps: "10–12" },
+        { id: "stiff", name: "Stiff", sets: 4, reps: "8–10" },
+        { id: "cadeira-abdutora", name: "Cadeira abdutora", sets: 3, reps: "12–15", cardio: CORRIDA }
       ],
-      conditioning: {
-        label: "Simulado Hyrox",
-        title: "6× 500 m corrida + 1 estação",
-        desc: "Cronometre o simulado inteiro e marque cada round",
-        timer: { type: "stopwatch", rounds: 6 }
-      }
+      conditioning: null
     },
     {
       id: "sex",
       label: "SEX",
-      title: "Full body força",
-      color: "forca",
-      exercises: [
-        { id: "terra", name: "Terra", sets: 4, reps: "5" },
-        { id: "supino-incl-barra", name: "Supino inclinado barra", sets: 3, reps: "8" },
-        { id: "bulgaro-smith", name: "Búlgaro Smith", sets: 3, reps: "8" },
-        { id: "puxada-supinada", name: "Puxada supinada", sets: 3, reps: "8–10" },
-        { id: "elevacao-pelvica", name: "Elevação pélvica", sets: 3, reps: "10" }
-      ],
-      conditioning: {
-        label: "Condicionamento",
-        title: "Airbike 10× 20\" forte / 40\" leve",
-        desc: "",
-        timer: { type: "interval", work: 20, rest: 40, rounds: 10, workLabel: "Forte", restLabel: "Leve" }
-      }
-    },
-    {
-      id: "sab",
-      label: "SÁB",
-      title: "Superiores · foco braços",
+      title: "Treino E · Upper",
       color: "bracos",
       exercises: [
-        { id: "supino-incl-remada-artic", name: "Supino inclinado + remada articulada", sets: 3, reps: "10–12", note: "Bi-set" },
-        { id: "desenv-maq-elev-lateral", name: "Desenvolvimento máquina + elevação lateral", sets: 3, reps: "10–12", note: "Bi-set" },
-        { id: "scott-frances-halter", name: "Scott + francês halter", sets: 4, reps: "10–12", note: "Bi-set" },
-        { id: "rosca-polia-triceps-corda", name: "Rosca polia + tríceps corda", sets: 3, reps: "12–15", note: "Bi-set" },
-        { id: "martelo-cross-mergulho", name: "Martelo cross + mergulho", sets: 3, reps: "12 / máx.", note: "Bi-set" }
+        { id: "remada-curvada-supinada", name: "Remada curvada pegada supinada", sets: 3, reps: "8–10", cardio: CORRIDA },
+        { id: "supino-reto-barra", name: "Supino reto com barra", sets: 3, reps: "8–10" },
+        { id: "rosca-alternada-halter", name: "Rosca alternada com halter", sets: 4, reps: "10–12", cardio: "Air bike · 90 s", timer: { seconds: 90, label: "Air bike" } },
+        { id: "farmers-carry", name: "Farmer's carry", sets: 4, reps: "2 ida e volta", cardio: CORRIDA },
+        { id: "triceps-testa-polia", name: "Tríceps testa polia", sets: 4, reps: "12–15" },
+        { id: "abdominal-remador", name: "Abdominal remador", sets: 3, reps: "15", cardio: CORRIDA }
       ],
       conditioning: null
     }

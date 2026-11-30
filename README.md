@@ -1,6 +1,8 @@
 # ENDUR
 
 App de treino (PWA) para iPhone: abre pelo ícone da Tela de Início, em tela cheia e offline.
+
+**Abrir:** https://souzakaique.github.io/ENDUR/ (no iPhone, use o Safari e adicione à Tela de Início; veja o passo 4)
 Só HTML, CSS e JavaScript puro. Não tem framework nem etapa de build.
 
 ```
@@ -17,7 +19,9 @@ ENDUR/
 
 ## O que o app faz
 
-- Abas SEG a SÁB. O app abre no dia de hoje, e no domingo abre na segunda.
+- Abas SEG a SEX (Treinos A a E). O app abre no treino do dia, e no sábado e no domingo abre no Treino A (SEG).
+- Exercícios combinados com cardio (ex.: "+ Corrida na esteira · 500 m") mostram essa parte em laranja. Cada botão de série vale um round do combinado.
+- Exercícios com tempo (Escalada 5 min, Prancha 1 min, Remo 90 s, Air bike 90 s) têm um botão de contagem regressiva no próprio cartão.
 - Cada exercício tem botões de série, campo de carga (kg) e campo de observação. Ao lado do campo de carga aparece a **última carga usada** (vinda do histórico).
 - Barra de progresso do dia, botão **Recomeçar o dia** (zera as séries e mantém cargas e observações) e botão **Concluir treino** (salva no histórico).
 - Descanso fixo no rodapé (60 s / 90 s / 2 min). Ele começa sozinho quando você marca uma série.
@@ -39,18 +43,28 @@ Abra `js/data.js`. Cada dia tem este formato:
 
 ```js
 {
-  id: "seg", label: "SEG", title: "Empurrar + tríceps", color: "forca", // forca | cond | bracos
+  id: "seg", label: "SEG", title: "Treino A · Peito e tríceps", color: "forca", // forca | cond | bracos
   exercises: [
-    { id: "supino-reto", name: "Supino reto", sets: 4, reps: "6–8", note: "opcional" }
+    { id: "supino-reto-articulado", name: "Supino reto articulado", sets: 4, reps: "8–10" },
+    { id: "sled-push-pull", name: "Sled push & pull", sets: 3, reps: "2 ida e volta",
+      cardio: "Corrida na esteira · 500 m" },                     // parte de cardio combinada (opcional)
+    { id: "elev-lateral-halter", name: "Elevação lateral com halter", sets: 3, reps: "10–12",
+      cardio: "Escalada · 5 min", timer: { seconds: 300, label: "Escalada" } } // botão de timer (opcional)
   ],
-  conditioning: {
-    label: "Condicionamento", title: "EMOM 12'", desc: "…",
-    timer: { type: "emom", minutes: 12, stations: ["Wall ball", "Airbike", "KB swing"] }
-  }
+  conditioning: null   // ou um bloco de timer no fim do dia (veja abaixo)
 }
 ```
 
-Tipos de timer:
+A ordem dos dias segue a semana: o 1º é segunda, o 2º é terça, e assim por diante. Num dia sem treino, o app abre no 1º.
+
+O bloco `conditioning` é opcional. Hoje nenhum treino usa, mas ele continua disponível:
+
+```js
+conditioning: { label: "Condicionamento", title: "EMOM 12'", desc: "…",
+  timer: { type: "emom", minutes: 12, stations: ["Wall ball", "Airbike", "KB swing"] } }
+```
+
+Tipos de timer do bloco:
 
 | type        | campos                                                     |
 |-------------|------------------------------------------------------------|
@@ -68,7 +82,7 @@ Use `conditioning: null` para um dia sem bloco.
 No início do `sw.js`:
 
 ```js
-const CACHE_NAME = 'endur-v1';   // → mude para 'endur-v2', depois 'endur-v3'...
+const CACHE_NAME = 'endur-v2';   // → mude para 'endur-v3', depois 'endur-v4'...
 ```
 
 O service worker serve tudo do cache (é isso que faz funcionar offline). Se a versão não mudar, o iPhone continua mostrando os arquivos antigos.
@@ -91,7 +105,7 @@ Abra **http://localhost:8000** no Chrome ou no Edge e confira:
 - [ ] Abre na aba do dia de hoje (no domingo, SEG). A aba de hoje tem um pontinho.
 - [ ] Marcar uma série pinta o botão, atualiza "X de Y séries feitas" e inicia o descanso no rodapé, com bipes no 3‑2‑1 e no fim.
 - [ ] Digitar uma carga e apertar **F5** mantém a carga e as séries.
-- [ ] O timer de condicionamento funciona: SEG = EMOM, TER/QUI = cronômetro, QUA = AMRAP, SEX = intervalado. Os botões + / − de rounds funcionam.
+- [ ] Os botões de timer dos exercícios funcionam (ex.: SEG "⏱ Escalada 5:00", QUA "⏱ Remo 1:30"): contam regressivamente, bipam no 3‑2‑1 e no fim, e param quando tocados de novo.
 - [ ] **Concluir treino** leva o treino para a tela **Histórico**, e a carga aparece como "últ. X kg" no exercício.
 - [ ] **Exportar dados** baixa o `.json`, e **Importar dados** com esse arquivo restaura tudo.
 - [ ] F12 → aba **Application**: em *Manifest*, o nome ENDUR e os ícones aparecem sem erro. Em *Service workers*, o `sw.js` está "activated". Marque *Offline* e recarregue: o app continua abrindo.
@@ -119,37 +133,19 @@ Procure o "Endereço IPv4" do adaptador Wi‑Fi (ex.: `192.168.0.15`). No iPhone
 - Se não abrir, o Firewall do Windows pode estar bloqueando. Na primeira vez que o Python rodar, permita o acesso em "Redes privadas".
 - ⚠️ Por **HTTP** o iPhone **não ativa o service worker**, então o modo offline não funciona por aqui. Esse teste serve só para ver o layout, os toques e os timers. O teste offline de verdade é pelo GitHub Pages (HTTPS).
 
-## 3. Publicar no GitHub Pages
+## 3. Publicação (GitHub Pages)
 
-1. Crie uma conta em github.com, se ainda não tiver.
-2. Clique em **New repository**, com o nome **`treino-app`**, **Public** e **sem** README (o projeto já tem um). Clique em *Create repository*.
-3. No PowerShell, dentro da pasta `ENDUR`, rode um comando de cada vez (troque `SEU-USUARIO`):
+- Repositório: https://github.com/SouzaKaique/ENDUR
+- App no ar: **https://souzakaique.github.io/ENDUR/**
 
-```powershell
-git init
-```
-```powershell
-git add .
-```
-```powershell
-git commit -m "ENDUR: primeira versão"
-```
-```powershell
-git branch -M main
-```
-```powershell
-git remote add origin https://github.com/SEU-USUARIO/treino-app.git
-```
-```powershell
-git push -u origin main
-```
+### Ativar o Pages (só uma vez)
 
-   Se o git pedir nome e e‑mail no commit, configure uma vez com `git config --global user.name "Seu Nome"` e `git config --global user.email "seu@email"`. No `push`, vai abrir uma janela de login do GitHub.
+No GitHub, abra o repositório e vá em **Settings → Pages**. Em *Build and deployment* → *Source*, escolha **Deploy from a branch**. Em *Branch*, escolha **main** e a pasta **/ (root)**, e clique em **Save**. Em 1 ou 2 minutos o endereço acima passa a funcionar. O andamento aparece na aba **Actions** do repositório.
 
-4. No GitHub, abra o repositório e vá em **Settings → Pages**. Em *Build and deployment* → *Source*, escolha **Deploy from a branch**. Em *Branch*, escolha **main** e a pasta **/ (root)**, e clique em **Save**.
-5. Espere 1 ou 2 minutos. O endereço aparece no topo da página: **https://SEU-USUARIO.github.io/treino-app/**
+### Publicar alterações
 
-Para publicar alterações depois (lembre de subir a versão do cache no `sw.js`):
+1. Suba a versão do cache no `sw.js` (ex.: `endur-v2` → `endur-v3`).
+2. No PowerShell, dentro da pasta `ENDUR`, rode um comando de cada vez:
 
 ```powershell
 git add .
@@ -161,11 +157,15 @@ git commit -m "Atualiza treinos"
 git push
 ```
 
+Depois de 1 ou 2 minutos a nova versão está no ar.
+
 ## 4. Instalar no iPhone
 
-1. No **Safari** (precisa ser o Safari), abra `https://SEU-USUARIO.github.io/treino-app/`.
+1. No **Safari** (precisa ser o Safari), abra **https://souzakaique.github.io/ENDUR/**.
 2. Toque no botão **Compartilhar** (quadrado com seta) e depois em **Adicionar à Tela de Início**. O nome sugerido é "ENDUR". Toque em **Adicionar**.
 3. Abra pelo **ícone**. O app deve aparecer em tela cheia, sem a barra do Safari.
 4. Use o app uma vez com internet, para ele guardar tudo no cache. Depois ative o **modo avião**, feche o app pelo seletor de apps e abra de novo pelo ícone. Ele deve continuar funcionando.
+
+**Receber atualizações:** depois de um `git push` (com a versão do cache aumentada), abra o app com internet, feche pelo seletor de apps e abra de novo. A segunda abertura já mostra a versão nova. Não precisa remover nem reinstalar o ícone, e se remover, perde os dados.
 
 > O app instalado e o Safari guardam dados **separados**. Os treinos salvos no ícone não aparecem se você abrir o site pelo Safari, e vice‑versa. Para passar dados de um para o outro, use Exportar/Importar.
