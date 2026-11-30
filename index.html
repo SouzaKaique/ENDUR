@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>ENDUR</title>
   <meta name="description" content="ENDUR — treino híbrido Hyrox + hipertrofia">
-  <meta name="theme-color" content="#101114">
+  <meta name="theme-color" content="#0b0c0f">
   <meta name="color-scheme" content="dark">
 
   <!-- PWA / iPhone -->
@@ -21,76 +21,144 @@
 
   <link rel="stylesheet" href="./css/styles.css">
 </head>
-<body>
-  <header class="topbar">
-    <div class="brand-row">
-      <div>
-        <h1 class="brand">ENDUR</h1>
-        <p class="subtitle">Híbrido Hyrox + hipertrofia</p>
-      </div>
-      <div class="view-switch" role="tablist" aria-label="Tela">
-        <button type="button" class="view-btn is-active" data-view="treino" role="tab" aria-selected="true">Treino</button>
-        <button type="button" class="view-btn" data-view="historico" role="tab" aria-selected="false">Histórico</button>
-      </div>
-    </div>
-    <nav class="day-tabs" id="dayTabs" role="tablist" aria-label="Dias da semana"></nav>
-  </header>
+<body class="no-dock">
+  <!-- Barra superior compacta (aparece ao rolar) -->
+  <header class="topbar" id="topbar"><span class="topbar-title" id="topbarTitle">ENDUR</span></header>
 
   <main id="main">
-    <!-- Tela: Treino -->
-    <section id="viewTreino" class="view">
-      <div id="dayHeader" class="day-header"></div>
+    <!-- ================= Treino ================= -->
+    <section id="view-treino" class="view" data-title="Treino">
+      <div id="installHint"></div>
 
-      <div class="progress-card">
-        <div class="progress-top">
-          <span id="progressText">0 de 0 séries feitas</span>
-          <span id="progressPct">0%</span>
-        </div>
-        <div class="progress-bar"><div id="progressFill" class="progress-fill"></div></div>
+      <div class="large-title">
+        <p class="eyebrow" id="dayEyebrow"></p>
+        <h1 id="dayTitle">Treino</h1>
+        <p class="lt-sub" id="daySub"></p>
       </div>
 
-      <div id="exerciseList" class="exercise-list"></div>
+      <nav class="week" id="week" aria-label="Treinos da semana"></nav>
+
+      <div class="card hero" id="hero"></div>
+
+      <p class="section-label">Exercícios</p>
+      <div class="ex-list" id="exerciseList"></div>
 
       <div id="condBlock"></div>
 
       <div class="day-actions">
-        <button type="button" id="btnFinish" class="btn btn-primary">Concluir treino</button>
-        <button type="button" id="btnResetDay" class="btn btn-ghost">Recomeçar o dia</button>
+        <button type="button" id="btnFinish" class="btn btn-primary btn-block">Concluir treino</button>
+        <button type="button" id="btnResetDay" class="btn btn-plain">Recomeçar o dia</button>
       </div>
-
-      <p id="footerNote" class="footer-note"></p>
     </section>
 
-    <!-- Tela: Histórico -->
-    <section id="viewHistorico" class="view" hidden>
-      <div class="history-head">
-        <h2 class="section-title">Histórico</h2>
-        <p class="muted">Seus dados ficam só neste aparelho. Faça backup de vez em quando.</p>
-        <div class="backup-actions">
-          <button type="button" id="btnExport" class="btn btn-secondary">Exportar dados</button>
-          <label class="btn btn-secondary file-btn">
-            Importar dados
+    <!-- ================= Histórico ================= -->
+    <section id="view-historico" class="view" data-title="Histórico" hidden>
+      <div class="large-title"><h1>Histórico</h1></div>
+      <div class="stats" id="histStats"></div>
+      <div id="historyList"></div>
+    </section>
+
+    <!-- ================= Progresso ================= -->
+    <section id="view-progresso" class="view" data-title="Progresso" hidden>
+      <div class="large-title"><h1>Progresso</h1><p class="lt-sub">Evolução de carga por exercício</p></div>
+      <div class="select-wrap">
+        <select class="select" id="progressSelect" aria-label="Exercício"></select>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+      </div>
+      <div id="progressContent"></div>
+    </section>
+
+    <!-- ================= Ajustes ================= -->
+    <section id="view-ajustes" class="view" data-title="Ajustes" hidden>
+      <div class="large-title"><h1>Ajustes</h1></div>
+
+      <p class="section-label">Treino</p>
+      <div class="card settings">
+        <div class="setting">
+          <div class="setting-text"><div class="setting-title">Descanso padrão</div></div>
+          <div class="segmented" id="setRest">
+            <button type="button" data-rest="60">60s</button>
+            <button type="button" data-rest="90">90s</button>
+            <button type="button" data-rest="120">2min</button>
+          </div>
+        </div>
+        <label class="setting">
+          <div class="setting-text"><div class="setting-title">Descanso automático</div><div class="setting-desc">Inicia ao marcar uma série</div></div>
+          <span class="switch"><input type="checkbox" id="setAutoRest"><span></span></span>
+        </label>
+        <label class="setting">
+          <div class="setting-text"><div class="setting-title">Sons</div><div class="setting-desc">Bipes nos timers (desligue o modo silencioso do iPhone)</div></div>
+          <span class="switch"><input type="checkbox" id="setSound"><span></span></span>
+        </label>
+        <label class="setting">
+          <div class="setting-text"><div class="setting-title">Manter tela ligada</div><div class="setting-desc">Durante o treino, se o aparelho suportar</div></div>
+          <span class="switch"><input type="checkbox" id="setWake"><span></span></span>
+        </label>
+      </div>
+
+      <p class="section-label">Dados</p>
+      <div class="card settings">
+        <div class="setting"><button type="button" class="setting-btn" id="btnExport">Exportar backup (.json)</button></div>
+        <div class="setting">
+          <label class="setting-btn file-btn">Importar backup
             <input type="file" id="fileImport" accept="application/json,.json">
           </label>
         </div>
+        <div class="setting"><button type="button" class="setting-btn danger" id="btnWipe">Apagar todos os dados</button></div>
       </div>
-      <div id="historyList" class="history-list"></div>
+      <p class="setting-desc" style="margin:8px 4px 0">Os dados ficam só neste aparelho. Faça backup de vez em quando e salve no app Arquivos.</p>
+
+      <div class="about">
+        <img src="./icons/icon-192.png?v=3" alt="">
+        ENDUR · versão <span id="appVersion"></span><br>Híbrido Hyrox + hipertrofia
+      </div>
     </section>
   </main>
 
-  <!-- Rodapé fixo: descanso -->
-  <footer class="rest-bar" id="restBar">
-    <div class="rest-display">
-      <span class="rest-label" id="restLabel">Descanso</span>
-      <span class="rest-time" id="restTime">1:30</span>
+  <!-- Dock de descanso -->
+  <div class="dock" id="dock">
+    <div class="dock-progress" id="dockProgress"></div>
+    <div class="dock-info">
+      <span class="dock-label" id="restLabel">Descanso</span>
+      <span class="dock-time" id="restTime">1:30</span>
     </div>
-    <div class="rest-presets" role="group" aria-label="Tempo de descanso">
-      <button type="button" class="rest-preset" data-rest="60">60s</button>
-      <button type="button" class="rest-preset" data-rest="90">90s</button>
-      <button type="button" class="rest-preset" data-rest="120">2min</button>
+    <div class="dock-presets" role="group" aria-label="Tempo de descanso">
+      <button type="button" class="dock-preset" data-rest="60">60s</button>
+      <button type="button" class="dock-preset" data-rest="90">90s</button>
+      <button type="button" class="dock-preset" data-rest="120">2min</button>
     </div>
-    <button type="button" class="rest-toggle" id="restToggle" aria-label="Iniciar descanso">▶</button>
-  </footer>
+    <button type="button" class="dock-play press" id="restToggle" aria-label="Iniciar descanso"></button>
+  </div>
+
+  <!-- Tab bar -->
+  <nav class="tabbar" id="tabbar" aria-label="Navegação">
+    <button type="button" class="tab is-active" data-view="treino">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/></svg>
+      Treino
+    </button>
+    <button type="button" class="tab" data-view="historico">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+      Histórico
+    </button>
+    <button type="button" class="tab" data-view="progresso">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19h16"/><path d="m5 15 4.5-4.5 3.5 3L19 7"/><path d="M15 7h4v4"/></svg>
+      Progresso
+    </button>
+    <button type="button" class="tab" data-view="ajustes">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+      Ajustes
+    </button>
+  </nav>
+
+  <!-- Folha modal -->
+  <div class="sheet-backdrop" id="sheetBackdrop" hidden></div>
+  <div class="sheet" id="sheet" role="dialog" aria-modal="true" hidden>
+    <div class="sheet-grabber"></div>
+    <h2 class="sheet-title" id="sheetTitle"></h2>
+    <p class="sheet-msg" id="sheetMsg"></p>
+    <div class="sheet-content" id="sheetContent"></div>
+    <div class="sheet-actions" id="sheetActions"></div>
+  </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 

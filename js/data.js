@@ -10,6 +10,7 @@
  * Campos de cada dia:
  *   id      → identificador único (não mude depois de usar, senão perde o progresso salvo)
  *   label   → texto da aba (SEG, TER...)
+ *   tag     → letra do treino (A, B, C…), aparece como "Treino A"
  *   title   → nome do treino
  *   color   → "forca" (azul), "cond" (laranja) ou "bracos" (verde-limão)
  *   exercises → lista de exercícios:
@@ -35,7 +36,8 @@ window.ENDUR_DATA = {
     {
       id: "seg",
       label: "SEG",
-      title: "Treino A · Peito e tríceps",
+      tag: "A",
+      title: "Peito e tríceps",
       color: "forca",
       exercises: [
         { id: "supino-reto-articulado", name: "Supino reto articulado", sets: 4, reps: "8–10" },
@@ -49,7 +51,8 @@ window.ENDUR_DATA = {
     {
       id: "ter",
       label: "TER",
-      title: "Treino B · Costas e bíceps",
+      tag: "B",
+      title: "Costas e bíceps",
       color: "forca",
       exercises: [
         { id: "remada-baixa-unilateral", name: "Remada baixa unilateral máquina", sets: 4, reps: "8–10" },
@@ -64,7 +67,8 @@ window.ENDUR_DATA = {
     {
       id: "qua",
       label: "QUA",
-      title: "Treino C · Ombro + abdômen + panturrilha",
+      tag: "C",
+      title: "Ombro, abdômen e panturrilha",
       color: "cond",
       exercises: [
         { id: "flexao-chao", name: "Flexão de braço no chão", sets: 3, reps: "10", cardio: CORRIDA },
@@ -79,7 +83,8 @@ window.ENDUR_DATA = {
     {
       id: "qui",
       label: "QUI",
-      title: "Treino D · Membros inferiores completo",
+      tag: "D",
+      title: "Membros inferiores",
       color: "forca",
       exercises: [
         { id: "agachamento-smith-livre", name: "Agachamento Smith ou livre", sets: 4, reps: "8–10" },
@@ -95,7 +100,8 @@ window.ENDUR_DATA = {
     {
       id: "sex",
       label: "SEX",
-      title: "Treino E · Upper",
+      tag: "E",
+      title: "Upper",
       color: "bracos",
       exercises: [
         { id: "remada-curvada-supinada", name: "Remada curvada pegada supinada", sets: 3, reps: "8–10", cardio: CORRIDA },

@@ -2,16 +2,33 @@
 (function () {
   'use strict';
 
+  var APP_VERSION = '2.0';
   var DATA = window.ENDUR_DATA || { days: [] };
   var DAYS = DATA.days;
   var STORAGE_KEY = 'endur.v1';
   var REST_PRESETS = [60, 90, 120];
+  var WEEKDAY_NAMES = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+  var COLORS = { forca: '#4c8dff', cond: '#ff6a2b', bracos: '#c7f24a' };
+  var LOAD_STEP = 2.5;
+
+  var ICON = {
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
+    chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
+    play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.8v14.4c0 .8.9 1.3 1.6.9l11.3-7.2c.6-.4.6-1.4 0-1.8L8.6 3.9C7.9 3.5 7 4 7 4.8z"/></svg>',
+    stop: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="5.5" y="5.5" width="13" height="13" rx="2.5"/></svg>',
+    timer: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 10v3.5l2 2M9.5 3h5"/></svg>',
+    run: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="14" cy="4.5" r="1.8"/><path d="m6 20 3.5-5 3 2 1-5.5 3 3.5h3M9 9l3.5-2 2.5 1.5"/></svg>'
+  };
 
   /* =========================================================
    * Armazenamento (localStorage com try/catch)
    * ======================================================= */
   function defaultState() {
-    return { days: {}, history: [], settings: { rest: 90 } };
+    return {
+      days: {},
+      history: [],
+      settings: { rest: 90, autoRest: true, sound: true, wake: true, installDismissed: false }
+    };
   }
 
   function normalizeState(raw) {
@@ -19,12 +36,18 @@
     if (!raw || typeof raw !== 'object') return s;
     if (raw.days && typeof raw.days === 'object') s.days = raw.days;
     if (Array.isArray(raw.history)) s.history = raw.history.filter(function (h) { return h && h.date && h.dayId; });
-    if (raw.settings && typeof raw.settings === 'object') {
-      var r = Number(raw.settings.rest);
-      if (REST_PRESETS.indexOf(r) !== -1) s.settings.rest = r;
+    s.history.sort(byDateDesc);
+    var st = raw.settings;
+    if (st && typeof st === 'object') {
+      if (REST_PRESETS.indexOf(Number(st.rest)) !== -1) s.settings.rest = Number(st.rest);
+      ['autoRest', 'sound', 'wake', 'installDismissed'].forEach(function (k) {
+        if (typeof st[k] === 'boolean') s.settings[k] = st[k];
+      });
     }
     return s;
   }
+
+  function byDateDesc(a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; }
 
   function loadState() {
     try {
@@ -56,6 +79,7 @@
     if (!d.loads || typeof d.loads !== 'object') d.loads = {};
     if (!d.notes || typeof d.notes !== 'object') d.notes = {};
     if (typeof d.rounds !== 'number') d.rounds = 0;
+    if (typeof d.startedAt !== 'number') d.startedAt = null;
     return d;
   }
 
@@ -72,6 +96,7 @@
    * Utilidades
    * ======================================================= */
   function $(id) { return document.getElementById(id); }
+  function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
 
   function esc(str) {
     return String(str == null ? '' : str)
@@ -79,18 +104,37 @@
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
-  function fmt(sec) {
+  function fmt(sec) { // regressivo: arredonda para cima
     sec = Math.max(0, Math.ceil(sec));
-    var m = Math.floor(sec / 60);
-    var s = sec % 60;
+    var m = Math.floor(sec / 60), s = sec % 60;
     return m + ':' + (s < 10 ? '0' : '') + s;
   }
 
-  function fmtUp(sec) {
+  function fmtUp(sec) { // progressivo
     sec = Math.max(0, Math.floor(sec));
-    var m = Math.floor(sec / 60);
-    var s = sec % 60;
-    return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+    var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    var mm = (m < 10 ? '0' : '') + m, ss = (s < 10 ? '0' : '') + s;
+    return h ? h + ':' + mm + ':' + ss : mm + ':' + ss;
+  }
+
+  function fmtDuration(sec) {
+    if (!sec || sec < 60) return sec ? '<1 min' : '—';
+    var m = Math.round(sec / 60);
+    if (m < 60) return m + ' min';
+    return Math.floor(m / 60) + 'h' + (m % 60 ? String(m % 60).padStart(2, '0') : '');
+  }
+
+  /** "60", "60,5", "40/45" → maior número; vazio → null */
+  function parseLoad(str) {
+    var nums = String(str || '').replace(/,/g, '.').match(/\d+(?:\.\d+)?/g);
+    if (!nums) return null;
+    return Math.max.apply(null, nums.map(Number));
+  }
+
+  function fmtKg(n) {
+    if (n == null) return '';
+    var r = Math.round(n * 100) / 100;
+    return String(r).replace('.', ',');
   }
 
   function findDay(id) {
@@ -98,11 +142,38 @@
     return null;
   }
 
-  /** Segunda (1) → 1º dia … ; domingo ou dia sem treino (ex.: sábado com 5 dias) → 1º dia */
+  function findExercise(day, exId) {
+    for (var i = 0; i < day.exercises.length; i++) if (day.exercises[i].id === exId) return day.exercises[i];
+    return null;
+  }
+
+  function dayName(day) { return day.tag ? 'Treino ' + day.tag : day.label; }
+
+  /** Segunda → 1º dia …; domingo ou dia sem treino → 1º dia */
   function todayDayId() {
     var dow = new Date().getDay();
     var idx = dow === 0 ? 0 : dow - 1;
     return (DAYS[idx] || DAYS[0]).id;
+  }
+
+  function isTrainingDayToday(dayId) {
+    var dow = new Date().getDay();
+    return dow >= 1 && DAYS[dow - 1] && DAYS[dow - 1].id === dayId;
+  }
+
+  function weekStart(date) {
+    var d = new Date(date);
+    d.setHours(0, 0, 0, 0);
+    var dow = d.getDay();
+    d.setDate(d.getDate() - (dow === 0 ? 6 : dow - 1));
+    return d.getTime();
+  }
+
+  function doneThisWeek() {
+    var ws = weekStart(new Date());
+    var set = {};
+    state.history.forEach(function (h) { if (new Date(h.date).getTime() >= ws) set[h.dayId] = true; });
+    return set;
   }
 
   var toastTimer = null;
@@ -112,6 +183,51 @@
     el.classList.add('is-visible');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { el.classList.remove('is-visible'); }, 2400);
+  }
+
+  /* =========================================================
+   * Folha modal (substitui confirm/alert)
+   * ======================================================= */
+  var sheetResolve = null;
+
+  function sheet(opts) {
+    return new Promise(function (resolve) {
+      if (sheetResolve) sheetResolve(null);
+      sheetResolve = resolve;
+      $('sheetTitle').textContent = opts.title || '';
+      $('sheetMsg').textContent = opts.message || '';
+      $('sheetMsg').hidden = !opts.message;
+      $('sheetContent').innerHTML = opts.html || '';
+      $('sheetContent').hidden = !opts.html;
+      $('sheetActions').innerHTML = (opts.actions || []).map(function (a, i) {
+        return '<button type="button" class="btn btn-block ' + (a.style || 'btn-gray') + '" data-i="' + i + '">' + esc(a.label) + '</button>';
+      }).join('');
+      $$('#sheetActions button').forEach(function (b) {
+        b.addEventListener('click', function () { closeSheet(opts.actions[Number(b.getAttribute('data-i'))].value); });
+      });
+      var bd = $('sheetBackdrop'), sh = $('sheet');
+      bd.hidden = false; sh.hidden = false;
+      void sh.offsetWidth; // força reflow para animar
+      bd.classList.add('is-open'); sh.classList.add('is-open');
+    });
+  }
+
+  function closeSheet(value) {
+    var bd = $('sheetBackdrop'), sh = $('sheet');
+    bd.classList.remove('is-open'); sh.classList.remove('is-open');
+    setTimeout(function () { if (!sh.classList.contains('is-open')) { bd.hidden = true; sh.hidden = true; } }, 320);
+    var r = sheetResolve; sheetResolve = null;
+    if (r) r(value);
+  }
+
+  function confirmSheet(title, message, okLabel, danger) {
+    return sheet({
+      title: title, message: message,
+      actions: [
+        { label: okLabel, value: true, style: danger ? 'btn-danger' : 'btn-primary' },
+        { label: 'Cancelar', value: false, style: 'btn-plain' }
+      ]
+    });
   }
 
   /* =========================================================
@@ -125,17 +241,16 @@
       if (!AC) return;
       if (!audioCtx) audioCtx = new AC();
       if (audioCtx.state === 'suspended') audioCtx.resume();
-      // buffer silencioso para "destravar" o áudio no iOS
       var buf = audioCtx.createBuffer(1, 1, 22050);
       var src = audioCtx.createBufferSource();
       src.buffer = buf;
       src.connect(audioCtx.destination);
       src.start(0);
-    } catch (e) { /* sem áudio, sem problema */ }
+    } catch (e) { /* sem áudio */ }
   }
 
   function beep(freq, duration, volume) {
-    if (!audioCtx) return;
+    if (!audioCtx || !state.settings.sound) return;
     try {
       if (audioCtx.state === 'suspended') audioCtx.resume();
       var t = audioCtx.currentTime;
@@ -160,6 +275,11 @@
     setTimeout(beepLong, 550);
     setTimeout(function () { beep(1760, 0.6, 0.6); }, 1100);
   }
+  function playKind(kind) {
+    if (kind === 'short') beepShort();
+    else if (kind === 'long') beepLong();
+    else if (kind === 'done') beepDone();
+  }
 
   /* =========================================================
    * Tela ligada (Screen Wake Lock API) — opcional
@@ -168,9 +288,9 @@
   var wantWakeLock = false;
 
   function requestWakeLock() {
+    if (!state.settings.wake) return;
     wantWakeLock = true;
-    if (!('wakeLock' in navigator)) return;
-    if (wakeLock || document.visibilityState !== 'visible') return;
+    if (!('wakeLock' in navigator) || wakeLock || document.visibilityState !== 'visible') return;
     try {
       navigator.wakeLock.request('screen').then(function (lock) {
         wakeLock = lock;
@@ -179,152 +299,221 @@
     } catch (e) { /* ignora */ }
   }
 
+  function releaseWakeLock() {
+    wantWakeLock = false;
+    try { if (wakeLock) wakeLock.release(); } catch (e) { /* ignora */ }
+    wakeLock = null;
+  }
+
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'visible') {
       if (wantWakeLock) requestWakeLock();
-      tick(); // atualiza timers imediatamente ao voltar
+      tick();
     }
   });
 
-  function onFirstInteraction() {
-    unlockAudio();
-    requestWakeLock();
-  }
-  // Mantidos ativos: o iOS pode suspender o áudio ao voltar do segundo plano
-  document.addEventListener('touchend', onFirstInteraction, { passive: true });
-  document.addEventListener('click', onFirstInteraction);
+  function onInteraction() { unlockAudio(); requestWakeLock(); }
+  document.addEventListener('touchend', onInteraction, { passive: true });
+  document.addEventListener('click', onInteraction);
 
   /* =========================================================
    * Estado da interface
    * ======================================================= */
   var currentDayId = todayDayId();
   var currentView = 'treino';
+  var openCards = {};       // "dia|exercicio" → true/false (aberto/fechado manualmente)
+  var progressExId = null;  // exercício escolhido na tela Progresso
 
-  /* ---------- Descanso ---------- */
-  var rest = { running: false, endAt: 0, finished: false, lastKey: null };
-
-  /* ---------- Condicionamento (um timer por dia) ---------- */
-  var condTimers = {}; // dayId -> { running, startedAt, base, lastKey, done }
-  var LEAD_IN = 3; // contagem 3-2-1 antes de começar (EMOM, AMRAP, intervalado)
-
-  function condTimer(dayId) {
-    if (!condTimers[dayId]) condTimers[dayId] = { running: false, startedAt: 0, base: 0, lastKey: null, done: false };
-    return condTimers[dayId];
-  }
-
-  function condElapsed(t) {
-    return t.base + (t.running ? (Date.now() - t.startedAt) / 1000 : 0);
-  }
+  var rest = { running: false, endAt: 0, total: 0, finished: false, lastKey: null };
+  var exTimers = {};        // "dia|exercicio" → { running, endAt, lastKey, finished }
+  var condTimers = {};      // dia → { running, startedAt, base, lastKey, done }
+  var LEAD_IN = 3;
 
   /* =========================================================
-   * Renderização
+   * Histórico: consultas
    * ======================================================= */
-  function renderTabs() {
-    var today = todayDayId();
-    $('dayTabs').innerHTML = DAYS.map(function (d) {
-      var cls = 'day-tab' + (d.id === currentDayId ? ' is-active' : '') + (d.id === today ? ' is-today' : '');
-      return '<button type="button" role="tab" class="' + cls + '" data-day="' + esc(d.id) + '" data-color="' + esc(d.color) +
-        '" aria-selected="' + (d.id === currentDayId) + '">' + esc(d.label) + '</button>';
-    }).join('');
-  }
-
   function lastLoadFor(exId) {
     for (var i = 0; i < state.history.length; i++) {
-      var h = state.history[i];
-      var list = h.exercises || [];
+      var list = state.history[i].exercises || [];
       for (var j = 0; j < list.length; j++) {
         if (list[j].id === exId && list[j].load && String(list[j].load).trim()) {
-          return { load: String(list[j].load).trim(), date: h.date };
+          return { load: String(list[j].load).trim(), date: state.history[i].date };
         }
       }
     }
     return null;
   }
 
-  function shortDate(iso) {
-    try {
-      return new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-    } catch (e) { return ''; }
+  function loadSeries(exId) { // do mais antigo para o mais recente
+    var pts = [];
+    for (var i = state.history.length - 1; i >= 0; i--) {
+      var h = state.history[i];
+      (h.exercises || []).forEach(function (ex) {
+        if (ex.id !== exId) return;
+        var v = parseLoad(ex.load);
+        if (v != null && v > 0) pts.push({ date: h.date, v: v, raw: ex.load, setsDone: ex.setsDone, sets: ex.sets });
+      });
+    }
+    return pts;
   }
 
-  function renderDay() {
+  /* =========================================================
+   * Tela: Treino
+   * ======================================================= */
+  function renderTreino() {
     var day = findDay(currentDayId);
     if (!day) return;
-    var ds = dayState(day.id);
     document.body.setAttribute('data-color', day.color);
 
-    $('dayHeader').innerHTML =
-      '<p class="day-label">' + esc(day.label) + '</p>' +
-      '<p class="day-title">' + esc(day.title) + '</p>';
+    var idx = DAYS.indexOf(day);
+    var isToday = isTrainingDayToday(day.id);
+    $('dayEyebrow').textContent = (isToday ? 'Hoje · ' : '') + (WEEKDAY_NAMES[idx] || day.label);
+    $('dayTitle').textContent = dayName(day);
+    $('daySub').textContent = day.title;
 
-    $('exerciseList').innerHTML = day.exercises.map(function (ex) {
-      var sets = setsFor(day.id, ex);
-      var allDone = sets.length && sets.every(Boolean);
-      var last = lastLoadFor(ex.id);
-      var btns = sets.map(function (done, i) {
-        return '<button type="button" class="set-btn' + (done ? ' is-done' : '') + '" data-ex="' + esc(ex.id) +
-          '" data-set="' + i + '" aria-pressed="' + done + '" aria-label="Série ' + (i + 1) + '">' + (i + 1) + '</button>';
-      }).join('');
-      return '' +
-        '<article class="exercise' + (allDone ? ' is-done' : '') + '" data-ex="' + esc(ex.id) + '">' +
-          '<div class="ex-head">' +
-            '<h3 class="ex-name">' + esc(ex.name) + '</h3>' +
-            '<span class="ex-scheme">' + (ex.sets > 1 ? esc(ex.sets) + '×' : '') + esc(ex.reps) + '</span>' +
-          '</div>' +
-          (ex.cardio ? '<p class="ex-cardio">+ ' + esc(ex.cardio) + '</p>' : '') +
-          (ex.note ? '<p class="ex-note">' + esc(ex.note) + '</p>' : '') +
-          (ex.timer ? '<button type="button" class="ex-timer" data-timer="' + esc(ex.id) + '">' +
-            '<span class="ex-timer-label">⏱ ' + esc(ex.timer.label || 'Timer') + '</span>' +
-            '<span class="ex-timer-time" data-timer-time="' + esc(ex.id) + '">' + fmt(ex.timer.seconds) + '</span></button>' : '') +
-          '<div class="sets">' + btns + '</div>' +
-          '<div class="ex-fields">' +
-            '<label class="field">' +
-              '<span class="field-label">Carga (kg)' +
-                (last ? '<span class="last-load" title="Última carga usada">últ. ' + esc(last.load) + ' · ' + esc(shortDate(last.date)) + '</span>' : '') +
-              '</span>' +
-              '<input class="input" type="text" inputmode="decimal" autocomplete="off" data-field="loads" data-ex="' + esc(ex.id) +
-                '" value="' + esc(ds.loads[ex.id] || '') + '" placeholder="' + (last ? esc(last.load) : '—') + '">' +
-            '</label>' +
-            '<label class="field">' +
-              '<span class="field-label">Observação</span>' +
-              '<input class="input" type="text" autocomplete="off" data-field="notes" data-ex="' + esc(ex.id) +
-                '" value="' + esc(ds.notes[ex.id] || '') + '" placeholder="Ex.: subir carga">' +
-            '</label>' +
-          '</div>' +
-        '</article>';
-    }).join('');
-
+    renderInstallHint();
+    renderWeek();
+    renderHero();
+    renderExercises();
     renderCond(day);
     updateExTimersUI(false);
-    renderProgress();
-    $('footerNote').textContent = DATA.footer || '';
-    saveState();
+    updateTopbar();
   }
 
-  function renderProgress() {
-    var day = findDay(currentDayId);
-    var total = 0, done = 0;
+  function renderWeek() {
+    var done = doneThisWeek();
+    var todayId = new Date().getDay() === 0 ? null : (DAYS[new Date().getDay() - 1] || {}).id;
+    $('week').innerHTML = DAYS.map(function (d) {
+      var cls = 'wk press' + (d.id === currentDayId ? ' is-active' : '') + (d.id === todayId ? ' is-today' : '') + (done[d.id] ? ' is-done' : '');
+      return '<button type="button" class="' + cls + '" data-day="' + esc(d.id) + '" data-color="' + esc(d.color) + '" aria-label="' + esc(dayName(d) + ' · ' + d.title) + '">' +
+        '<span class="wk-day">' + esc(d.label) + '</span>' +
+        '<span class="wk-tag">' + esc(d.tag || d.label.charAt(0)) + '</span>' +
+        '<span class="wk-dot">' + (done[d.id] ? ICON.check : '') + '</span>' +
+      '</button>';
+    }).join('');
+  }
+
+  function dayTotals(day) {
+    var total = 0, done = 0, exDone = 0;
     day.exercises.forEach(function (ex) {
       var sets = setsFor(day.id, ex);
-      total += sets.length;
-      done += sets.filter(Boolean).length;
+      var n = sets.filter(Boolean).length;
+      total += sets.length; done += n;
+      if (n === sets.length) exDone++;
     });
-    var pct = total ? Math.round((done / total) * 100) : 0;
-    $('progressText').textContent = done + ' de ' + total + ' séries feitas';
-    $('progressPct').textContent = pct + '%';
-    $('progressFill').style.width = pct + '%';
+    return { total: total, done: done, exDone: exDone, pct: total ? Math.round((done / total) * 100) : 0 };
   }
 
+  function renderHero() {
+    var day = findDay(currentDayId);
+    var ds = dayState(day.id);
+    var t = dayTotals(day);
+    var combos = day.exercises.filter(function (e) { return e.cardio; }).length;
+    var C = 2 * Math.PI * 26;
+    var session = ds.startedAt
+      ? '<div class="session"><div class="session-info"><span class="live-dot"></span>Em andamento</div>' +
+          '<span class="session-time" id="sessionTime">' + fmtUp((Date.now() - ds.startedAt) / 1000) + '</span></div>'
+      : '<div class="session"><div class="session-info">' + ICON.timer.replace('<svg', '<svg width="16" height="16"') + 'Cronometre sua sessão</div>' +
+          '<button type="button" class="btn btn-sm btn-primary" id="btnStartSession">Iniciar treino</button></div>';
+
+    $('hero').innerHTML =
+      '<div class="hero-top">' +
+        '<div class="ring"><svg viewBox="0 0 62 62"><circle class="ring-track" cx="31" cy="31" r="26" fill="none" stroke-width="6"/>' +
+          '<circle class="ring-fill" id="ringFill" cx="31" cy="31" r="26" fill="none" stroke-width="6" stroke-dasharray="' + C + '" stroke-dashoffset="' + (C * (1 - t.pct / 100)) + '"/></svg>' +
+          '<span class="ring-label" id="ringLabel">' + t.pct + '%</span></div>' +
+        '<div class="hero-stats">' +
+          '<div class="hero-main" id="heroMain">' + t.done + ' de ' + t.total + ' séries</div>' +
+          '<div class="hero-sub">' + day.exercises.length + ' exercícios' + (combos ? ' · ' + combos + ' com cardio' : '') + '</div>' +
+        '</div>' +
+      '</div>' + session;
+  }
+
+  function updateHeroProgress() {
+    var day = findDay(currentDayId);
+    var t = dayTotals(day);
+    var C = 2 * Math.PI * 26;
+    var fill = $('ringFill');
+    if (fill) fill.setAttribute('stroke-dashoffset', String(C * (1 - t.pct / 100)));
+    if ($('ringLabel')) $('ringLabel').textContent = t.pct + '%';
+    if ($('heroMain')) $('heroMain').textContent = t.done + ' de ' + t.total + ' séries';
+  }
+
+  function cardKey(dayId, exId) { return dayId + '|' + exId; }
+
+  function isCollapsed(day, ex) {
+    var key = cardKey(day.id, ex.id);
+    var done = setsFor(day.id, ex).every(Boolean);
+    if (key in openCards) return !openCards[key];
+    return done;
+  }
+
+  function cardHTML(day, ex, i) {
+    var ds = dayState(day.id);
+    var sets = setsFor(day.id, ex);
+    var done = sets.every(Boolean);
+    var collapsed = isCollapsed(day, ex);
+    var last = lastLoadFor(ex.id);
+    var tags = '';
+    if (ex.cardio) tags += '<span class="tag tag-cardio">' + ICON.run + esc(ex.cardio) + '</span>';
+    if (last) tags += '<span class="tag tag-last">Últ. ' + esc(last.load) + ' kg</span>';
+    if (collapsed && done && ds.loads[ex.id]) tags += '<span class="tag">' + esc(ds.loads[ex.id]) + ' kg</span>';
+
+    var setBtns = sets.map(function (d, s) {
+      return '<button type="button" class="set' + (d ? ' is-done' : '') + '" data-set="' + s + '" aria-pressed="' + d + '" aria-label="Série ' + (s + 1) + '">' + (s + 1) + '</button>';
+    }).join('');
+
+    return '' +
+      '<article class="ex' + (done ? ' is-done' : '') + (collapsed ? ' is-collapsed' : '') + '" data-ex="' + esc(ex.id) + '">' +
+        '<button type="button" class="ex-head" aria-expanded="' + !collapsed + '">' +
+          '<span class="ex-num">' + (done ? ICON.check : (i + 1)) + '</span>' +
+          '<span class="ex-main">' +
+            '<span class="ex-title-row"><span class="ex-name">' + esc(ex.name) + '</span>' +
+              '<span class="ex-scheme">' + (ex.sets > 1 ? esc(ex.sets) + '×' : '') + esc(ex.reps) + '</span></span>' +
+            (tags ? '<span class="ex-tags">' + tags + '</span>' : '') +
+          '</span>' +
+          '<span class="ex-chevron">' + ICON.chevron + '</span>' +
+        '</button>' +
+        '<div class="ex-body">' +
+          (ex.note ? '<p class="ex-note-static">' + esc(ex.note) + '</p>' : '') +
+          (ex.timer ? '<button type="button" class="ex-timer press" data-timer="' + esc(ex.id) + '">' +
+            '<span class="ex-timer-label">' + ICON.timer + esc(ex.timer.label || 'Timer') + '</span>' +
+            '<span class="ex-timer-time">' + fmt(ex.timer.seconds) + '</span></button>' : '') +
+          '<div class="sets">' + setBtns + '</div>' +
+          '<div class="ex-fields">' +
+            '<div class="stepper">' +
+              '<button type="button" data-step="-1" aria-label="Diminuir carga">−</button>' +
+              '<input type="text" inputmode="decimal" autocomplete="off" data-field="loads" value="' + esc(ds.loads[ex.id] || '') + '" placeholder="' + (last ? esc(last.load) : '0') + '" aria-label="Carga em kg">' +
+              '<span class="unit">kg</span>' +
+              '<button type="button" data-step="1" aria-label="Aumentar carga">+</button>' +
+            '</div>' +
+            '<input class="note-input" type="text" autocomplete="off" data-field="notes" value="' + esc(ds.notes[ex.id] || '') + '" placeholder="Nota" aria-label="Observação">' +
+          '</div>' +
+        '</div>' +
+      '</article>';
+  }
+
+  function renderExercises() {
+    var day = findDay(currentDayId);
+    $('exerciseList').innerHTML = day.exercises.map(function (ex, i) { return cardHTML(day, ex, i); }).join('');
+  }
+
+  function rerenderCard(exId) {
+    var day = findDay(currentDayId);
+    var ex = findExercise(day, exId);
+    var el = document.querySelector('.ex[data-ex="' + exId + '"]');
+    if (!ex || !el) return;
+    el.outerHTML = cardHTML(day, ex, day.exercises.indexOf(ex));
+    updateExTimersUI(false);
+  }
+
+  /* ---------- Bloco de condicionamento (opcional em data.js) ---------- */
   function renderCond(day) {
     var box = $('condBlock');
     var c = day.conditioning;
-    if (!c) {
-      box.innerHTML = '';
-      return;
-    }
+    if (!c) { box.innerHTML = ''; return; }
     box.innerHTML = '' +
-      '<section class="cond">' +
-        '<p class="cond-label">' + esc(c.label || 'Condicionamento') + '</p>' +
+      '<p class="section-label">' + esc(c.label || 'Condicionamento') + '</p>' +
+      '<section class="card cond">' +
         '<p class="cond-title">' + esc(c.title) + '</p>' +
         (c.desc ? '<p class="cond-desc">' + esc(c.desc) + '</p>' : '') +
         '<div class="timer">' +
@@ -334,7 +523,7 @@
           '<div class="timer-station" id="tStation"></div>' +
           '<div class="timer-controls">' +
             '<button type="button" class="btn btn-cond" id="tStart">Iniciar</button>' +
-            '<button type="button" class="btn btn-secondary" id="tReset">Zerar</button>' +
+            '<button type="button" class="btn btn-gray" id="tReset">Zerar</button>' +
           '</div>' +
           '<div class="rounds">' +
             '<button type="button" class="round-btn" id="rMinus" aria-label="Diminuir round">−</button>' +
@@ -350,40 +539,32 @@
   function renderRounds(day) {
     var el = $('rValue');
     if (!el) return;
-    var ds = dayState(day.id);
     var tm = day.conditioning && day.conditioning.timer;
     var target = tm && tm.type === 'stopwatch' && tm.rounds ? tm.rounds : null;
-    el.innerHTML = 'Rounds: ' + ds.rounds + (target ? ' <small>/ ' + target + '</small>' : '');
+    el.innerHTML = 'Rounds: ' + dayState(day.id).rounds + (target ? ' <small>/ ' + target + '</small>' : '');
   }
 
-  /* =========================================================
-   * Lógica dos timers de condicionamento
-   * ======================================================= */
+  function condTimer(dayId) {
+    if (!condTimers[dayId]) condTimers[dayId] = { running: false, startedAt: 0, base: 0, lastKey: null, done: false };
+    return condTimers[dayId];
+  }
 
-  /** Calcula o que mostrar para o timer em `e` segundos (pode ser negativo no 3-2-1). */
+  function condElapsed(t) { return t.base + (t.running ? (Date.now() - t.startedAt) / 1000 : 0); }
+
   function condView(tm, e) {
     var v = { phase: '', phaseClass: '', clock: '0:00', sub: '', station: '', key: null, kind: null, finished: false };
     var type = tm.type;
-
-    if (e < 0) { // contagem inicial
+    if (e < 0) {
       var n = Math.ceil(-e);
-      v.phase = 'Prepare';
-      v.clock = String(n);
-      v.key = 'lead-' + n;
-      v.kind = 'short';
+      v.phase = 'Prepare'; v.clock = String(n); v.key = 'lead-' + n; v.kind = 'short';
       if (type === 'emom' && tm.stations && tm.stations.length) v.station = tm.stations[0];
       return v;
     }
-
     if (type === 'emom') {
       var total = tm.minutes * 60;
-      if (e >= total) { v.finished = true; v.phase = 'Fim'; v.clock = '0:00'; v.sub = tm.minutes + ' minutos concluídos'; v.key = 'end'; v.kind = 'done'; return v; }
-      var minute = Math.floor(e / 60) + 1;
-      var left = 60 - (e % 60);
-      var stations = tm.stations || [];
-      v.phase = 'EMOM';
-      v.phaseClass = 'is-work';
-      v.clock = fmt(left);
+      if (e >= total) { v.finished = true; v.phase = 'Fim'; v.sub = tm.minutes + ' minutos concluídos'; v.key = 'end'; v.kind = 'done'; return v; }
+      var minute = Math.floor(e / 60) + 1, left = 60 - (e % 60), stations = tm.stations || [];
+      v.phase = 'EMOM'; v.phaseClass = 'is-work'; v.clock = fmt(left);
       v.sub = 'Minuto ' + minute + ' de ' + tm.minutes;
       v.station = stations.length ? stations[(minute - 1) % stations.length] : '';
       var secLeft = Math.ceil(left);
@@ -391,46 +572,27 @@
       else if (secLeft <= 3) { v.key = 'min-' + minute + '-' + secLeft; v.kind = 'short'; }
       return v;
     }
-
     if (type === 'amrap') {
-      var totalA = tm.minutes * 60;
-      var leftA = totalA - e;
-      if (leftA <= 0) { v.finished = true; v.phase = 'Fim'; v.clock = '0:00'; v.sub = 'AMRAP concluído'; v.key = 'end'; v.kind = 'done'; return v; }
-      v.phase = 'AMRAP ' + tm.minutes + "'";
-      v.phaseClass = 'is-work';
-      v.clock = fmt(leftA);
-      v.sub = 'Máximo de rounds possível';
+      var leftA = tm.minutes * 60 - e;
+      if (leftA <= 0) { v.finished = true; v.phase = 'Fim'; v.sub = 'AMRAP concluído'; v.key = 'end'; v.kind = 'done'; return v; }
+      v.phase = 'AMRAP ' + tm.minutes + "'"; v.phaseClass = 'is-work'; v.clock = fmt(leftA); v.sub = 'Máximo de rounds possível';
       var sl = Math.ceil(leftA);
-      if (e < 1) { v.key = 'start'; v.kind = 'long'; }
-      else if (sl <= 3) { v.key = 'a-' + sl; v.kind = 'short'; }
+      if (e < 1) { v.key = 'start'; v.kind = 'long'; } else if (sl <= 3) { v.key = 'a-' + sl; v.kind = 'short'; }
       return v;
     }
-
     if (type === 'interval') {
-      var work = tm.work, restS = tm.rest, rounds = tm.rounds;
-      var cycle = work + restS;
-      var totalI = rounds * cycle - restS; // termina no fim do último "forte"
-      if (e >= totalI) { v.finished = true; v.phase = 'Fim'; v.clock = '0:00'; v.sub = rounds + ' rounds concluídos'; v.key = 'end'; v.kind = 'done'; return v; }
-      var round = Math.floor(e / cycle) + 1;
-      var inCycle = e % cycle;
-      var isWork = inCycle < work;
-      var leftI = isWork ? work - inCycle : cycle - inCycle;
+      var cycle = tm.work + tm.rest, totalI = tm.rounds * cycle - tm.rest;
+      if (e >= totalI) { v.finished = true; v.phase = 'Fim'; v.sub = tm.rounds + ' rounds concluídos'; v.key = 'end'; v.kind = 'done'; return v; }
+      var round = Math.floor(e / cycle) + 1, inCycle = e % cycle, isWork = inCycle < tm.work;
+      var leftI = isWork ? tm.work - inCycle : cycle - inCycle;
       v.phase = isWork ? (tm.workLabel || 'Forte') : (tm.restLabel || 'Leve');
       v.phaseClass = isWork ? 'is-work' : 'is-rest';
-      v.clock = fmt(leftI);
-      v.sub = 'Round ' + round + ' de ' + rounds;
-      var phaseId = round + (isWork ? 'w' : 'r');
-      var sli = Math.ceil(leftI);
-      var phaseStart = isWork ? inCycle : inCycle - work;
-      if (phaseStart < 1) { v.key = 'p-' + phaseId; v.kind = 'long'; }
-      else if (sli <= 3) { v.key = 'p-' + phaseId + '-' + sli; v.kind = 'short'; }
+      v.clock = fmt(leftI); v.sub = 'Round ' + round + ' de ' + tm.rounds;
+      var pid = round + (isWork ? 'w' : 'r'), sli = Math.ceil(leftI), ps = isWork ? inCycle : inCycle - tm.work;
+      if (ps < 1) { v.key = 'p-' + pid; v.kind = 'long'; } else if (sli <= 3) { v.key = 'p-' + pid + '-' + sli; v.kind = 'short'; }
       return v;
     }
-
-    // stopwatch (progressivo)
-    v.phase = 'Cronômetro';
-    v.phaseClass = 'is-work';
-    v.clock = fmtUp(e);
+    v.phase = 'Cronômetro'; v.phaseClass = 'is-work'; v.clock = fmtUp(e);
     v.sub = tm.rounds ? 'Meta: ' + tm.rounds + ' rounds' : '';
     if (e < 1) { v.key = 'start'; v.kind = 'long'; }
     return v;
@@ -439,41 +601,19 @@
   function updateCondUI(withSound) {
     var day = findDay(currentDayId);
     if (!day || !day.conditioning || !$('tClock')) return;
-    var tm = day.conditioning.timer;
-    var t = condTimer(day.id);
-    var started = t.running || t.base !== 0;
-    var e = condElapsed(t);
-    var v;
-
+    var tm = day.conditioning.timer, t = condTimer(day.id);
+    var started = t.running || t.base !== 0, e = condElapsed(t), v;
     if (!started) {
-      // estado inicial (parado e zerado)
-      v = condView(tm, 0);
-      v.key = null;
+      v = condView(tm, 0); v.key = null;
       if (tm.type === 'stopwatch') v.clock = '00:00';
-      if (tm.type === 'emom') { v.clock = '1:00'; }
-      if (tm.type === 'interval') { v.phase = tm.workLabel || 'Forte'; }
-      v.phase = v.phase + ' · pronto';
-      v.phaseClass = '';
-    } else {
-      v = condView(tm, e);
-    }
-
-    if (withSound && v.key && v.key !== t.lastKey) {
-      t.lastKey = v.key;
-      if (v.kind === 'short') beepShort();
-      else if (v.kind === 'long') beepLong();
-      else if (v.kind === 'done') beepDone();
-    }
-
-    if (v.finished && t.running) {
-      t.base = e;
-      t.running = false;
-      t.done = true;
-    }
-
-    var phase = $('tPhase');
-    phase.textContent = v.phase;
-    phase.className = 'timer-phase ' + v.phaseClass;
+      if (tm.type === 'emom') v.clock = '1:00';
+      if (tm.type === 'interval') v.phase = tm.workLabel || 'Forte';
+      v.phase += ' · pronto'; v.phaseClass = '';
+    } else v = condView(tm, e);
+    if (withSound && v.key && v.key !== t.lastKey) { t.lastKey = v.key; playKind(v.kind); }
+    if (v.finished && t.running) { t.base = e; t.running = false; t.done = true; }
+    $('tPhase').textContent = v.phase;
+    $('tPhase').className = 'timer-phase ' + v.phaseClass;
     $('tClock').textContent = v.clock;
     $('tSub').textContent = v.sub;
     $('tStation').textContent = v.station;
@@ -481,109 +621,27 @@
   }
 
   function startPauseCond() {
-    var day = findDay(currentDayId);
-    var tm = day.conditioning.timer;
-    var t = condTimer(day.id);
-    unlockAudio();
-    requestWakeLock();
-    if (t.running) {
-      t.base = condElapsed(t);
-      t.running = false;
-    } else {
+    var day = findDay(currentDayId), tm = day.conditioning.timer, t = condTimer(day.id);
+    if (t.running) { t.base = condElapsed(t); t.running = false; }
+    else {
       if (t.done) resetCond(day.id);
+      t = condTimer(day.id);
       if (t.base === 0 && tm.type !== 'stopwatch') t.base = -LEAD_IN;
-      t.startedAt = Date.now();
-      t.running = true;
+      t.startedAt = Date.now(); t.running = true;
     }
     updateCondUI(true);
     ensureTicking();
   }
 
-  function resetCond(dayId) {
-    condTimers[dayId] = { running: false, startedAt: 0, base: 0, lastKey: null, done: false };
-  }
+  function resetCond(dayId) { condTimers[dayId] = { running: false, startedAt: 0, base: 0, lastKey: null, done: false }; }
 
-  /* =========================================================
-   * Descanso
-   * ======================================================= */
-  function startRest() {
-    rest.running = true;
-    rest.finished = false;
-    rest.lastKey = null;
-    rest.endAt = Date.now() + state.settings.rest * 1000;
-    updateRestUI(false);
-    ensureTicking();
-  }
-
-  function stopRest() {
-    rest.running = false;
-    rest.finished = false;
-    updateRestUI(false);
-  }
-
-  function updateRestUI(withSound) {
-    var bar = $('restBar');
-    var label = $('restLabel');
-    var time = $('restTime');
-    var btn = $('restToggle');
-
-    if (rest.running) {
-      var left = (rest.endAt - Date.now()) / 1000;
-      if (left <= 0) {
-        rest.running = false;
-        rest.finished = true;
-        if (withSound) beepDone();
-      } else {
-        var s = Math.ceil(left);
-        if (withSound && s <= 3 && rest.lastKey !== s) { rest.lastKey = s; beepShort(); }
-        time.textContent = fmt(left);
-        label.textContent = 'Descansando';
-      }
-    }
-
-    if (!rest.running) {
-      if (rest.finished) {
-        time.textContent = '0:00';
-        label.textContent = 'Bora!';
-      } else {
-        time.textContent = fmt(state.settings.rest);
-        label.textContent = 'Descanso';
-      }
-    }
-
-    bar.classList.toggle('is-running', rest.running);
-    bar.classList.toggle('is-finished', rest.finished);
-    btn.textContent = rest.running ? '■' : '▶';
-    btn.setAttribute('aria-label', rest.running ? 'Parar descanso' : 'Iniciar descanso');
-
-    Array.prototype.forEach.call(document.querySelectorAll('.rest-preset'), function (b) {
-      b.classList.toggle('is-active', Number(b.getAttribute('data-rest')) === state.settings.rest);
-    });
-  }
-
-  /* =========================================================
-   * Timer do exercício (ex.: Remo 90 s, Escalada 5 min)
-   * ======================================================= */
-  var exTimers = {}; // "dia|exercicio" -> { running, endAt, lastKey, finished }
-
-  function exTimerKey(dayId, exId) { return dayId + '|' + exId; }
-
-  function findExercise(day, exId) {
-    for (var i = 0; i < day.exercises.length; i++) if (day.exercises[i].id === exId) return day.exercises[i];
-    return null;
-  }
-
+  /* ---------- Timer do exercício (Remo 90 s, Escalada 5 min…) ---------- */
   function toggleExTimer(exId) {
-    var day = findDay(currentDayId);
-    var ex = findExercise(day, exId);
+    var day = findDay(currentDayId), ex = findExercise(day, exId);
     if (!ex || !ex.timer) return;
-    var key = exTimerKey(day.id, exId);
-    var t = exTimers[key];
-    unlockAudio();
-    requestWakeLock();
-    if (t && t.running) {
-      delete exTimers[key];
-    } else {
+    var key = cardKey(day.id, exId), t = exTimers[key];
+    if (t && t.running) delete exTimers[key];
+    else {
       exTimers[key] = { running: true, endAt: Date.now() + ex.timer.seconds * 1000, lastKey: null, finished: false };
       beepLong();
       ensureTicking();
@@ -596,27 +654,73 @@
       var t = exTimers[key];
       if (!t.running) continue;
       var left = (t.endAt - Date.now()) / 1000;
-      if (left <= 0) {
-        t.running = false;
-        t.finished = true;
-        if (withSound) beepDone();
-      } else {
+      if (left <= 0) { t.running = false; t.finished = true; if (withSound) beepDone(); }
+      else {
         var s = Math.ceil(left);
         if (withSound && s <= 3 && t.lastKey !== s) { t.lastKey = s; beepShort(); }
       }
     }
     var day = findDay(currentDayId);
-    Array.prototype.forEach.call(document.querySelectorAll('.ex-timer'), function (btn) {
-      var exId = btn.getAttribute('data-timer');
-      var ex = findExercise(day, exId);
-      var t = exTimers[exTimerKey(day.id, exId)];
+    $$('.ex-timer').forEach(function (btn) {
+      var exId = btn.getAttribute('data-timer'), ex = findExercise(day, exId);
+      var t = exTimers[cardKey(day.id, exId)];
       var timeEl = btn.querySelector('.ex-timer-time');
       btn.classList.toggle('is-running', !!(t && t.running));
       btn.classList.toggle('is-finished', !!(t && t.finished));
-      if (t && t.running) timeEl.textContent = fmt((t.endAt - Date.now()) / 1000);
-      else if (t && t.finished) timeEl.textContent = 'Fim!';
-      else timeEl.textContent = fmt(ex.timer.seconds);
+      timeEl.textContent = t && t.running ? fmt((t.endAt - Date.now()) / 1000) : t && t.finished ? 'Fim!' : fmt(ex.timer.seconds);
     });
+  }
+
+  /* ---------- Descanso (dock) ---------- */
+  function startRest() {
+    rest.running = true; rest.finished = false; rest.lastKey = null;
+    rest.total = state.settings.rest;
+    rest.endAt = Date.now() + rest.total * 1000;
+    updateRestUI(false);
+    ensureTicking();
+  }
+
+  function stopRest() { rest.running = false; rest.finished = false; updateRestUI(false); }
+
+  function updateRestUI(withSound) {
+    var dock = $('dock'), label = $('restLabel'), time = $('restTime'), btn = $('restToggle'), bar = $('dockProgress');
+    var frac = 0;
+    if (rest.running) {
+      var left = (rest.endAt - Date.now()) / 1000;
+      if (left <= 0) {
+        rest.running = false; rest.finished = true;
+        if (withSound) beepDone();
+      } else {
+        var s = Math.ceil(left);
+        if (withSound && s <= 3 && rest.lastKey !== s) { rest.lastKey = s; beepShort(); }
+        time.textContent = fmt(left);
+        label.textContent = 'Descansando';
+        frac = left / rest.total;
+      }
+    }
+    if (!rest.running) {
+      time.textContent = rest.finished ? '0:00' : fmt(state.settings.rest);
+      label.textContent = rest.finished ? 'Bora!' : 'Descanso';
+    }
+    bar.style.width = (frac * 100) + '%';
+    dock.classList.toggle('is-running', rest.running);
+    dock.classList.toggle('is-finished', rest.finished);
+    btn.innerHTML = rest.running ? ICON.stop : ICON.play;
+    btn.setAttribute('aria-label', rest.running ? 'Parar descanso' : 'Iniciar descanso');
+    $$('.dock-preset, #setRest button').forEach(function (b) {
+      b.classList.toggle('is-active', Number(b.getAttribute('data-rest')) === state.settings.rest);
+    });
+  }
+
+  /* ---------- Sessão (duração do treino) ---------- */
+  function startSession(dayId) {
+    var ds = dayState(dayId);
+    if (ds.startedAt) return;
+    ds.startedAt = Date.now();
+    saveState();
+    requestWakeLock();
+    if (dayId === currentDayId) renderHero();
+    ensureTicking();
   }
 
   /* =========================================================
@@ -626,144 +730,261 @@
 
   function anyRunning() {
     if (rest.running) return true;
-    for (var x in exTimers) if (exTimers[x].running) return true;
-    for (var k in condTimers) if (condTimers[k].running) return true;
+    for (var a in exTimers) if (exTimers[a].running) return true;
+    for (var b in condTimers) if (condTimers[b].running) return true;
+    for (var c in state.days) if (state.days[c] && state.days[c].startedAt) return true;
     return false;
   }
 
   function tick() {
     updateRestUI(true);
     updateExTimersUI(true);
-    // timers de outros dias continuam contando; só o do dia aberto é exibido
-    for (var k in condTimers) {
+    for (var k in condTimers) { // timers de outros dias continuam contando
       var t = condTimers[k];
-      if (!t.running) continue;
-      if (k === currentDayId) continue;
-      var day = findDay(k);
-      var v = condView(day.conditioning.timer, condElapsed(t));
-      if (v.key && v.key !== t.lastKey) {
-        t.lastKey = v.key;
-        if (v.kind === 'short') beepShort(); else if (v.kind === 'long') beepLong(); else if (v.kind === 'done') beepDone();
-      }
+      if (!t.running || k === currentDayId) continue;
+      var v = condView(findDay(k).conditioning.timer, condElapsed(t));
+      if (v.key && v.key !== t.lastKey) { t.lastKey = v.key; playKind(v.kind); }
       if (v.finished) { t.base = condElapsed(t); t.running = false; t.done = true; }
     }
     updateCondUI(true);
-    if (!anyRunning() && tickHandle) {
-      clearInterval(tickHandle);
-      tickHandle = null;
-    }
+    var ds = dayState(currentDayId);
+    if (ds.startedAt && $('sessionTime')) $('sessionTime').textContent = fmtUp((Date.now() - ds.startedAt) / 1000);
+    if (!anyRunning() && tickHandle) { clearInterval(tickHandle); tickHandle = null; }
   }
 
-  function ensureTicking() {
-    if (!tickHandle) tickHandle = setInterval(tick, 200);
-  }
+  function ensureTicking() { if (!tickHandle) tickHandle = setInterval(tick, 250); }
 
   /* =========================================================
-   * Histórico
+   * Concluir / recomeçar
    * ======================================================= */
   function finishDay() {
     var day = findDay(currentDayId);
     var ds = dayState(day.id);
-    var total = 0, done = 0;
-    var exercises = day.exercises.map(function (ex) {
-      var sets = setsFor(day.id, ex);
-      var n = sets.filter(Boolean).length;
-      total += sets.length;
-      done += n;
-      return {
-        id: ex.id,
-        name: ex.name,
-        reps: ex.reps,
-        sets: ex.sets,
-        setsDone: n,
-        load: (ds.loads[ex.id] || '').trim(),
-        note: (ds.notes[ex.id] || '').trim()
-      };
+    var t = dayTotals(day);
+    var seconds = ds.startedAt ? Math.round((Date.now() - ds.startedAt) / 1000) : null;
+
+    var html = '<div class="summary">' +
+      '<div class="stat"><div class="stat-value">' + (seconds ? fmtDuration(seconds) : '—') + '</div><div class="stat-label">Duração</div></div>' +
+      '<div class="stat"><div class="stat-value">' + t.done + '<small>/' + t.total + '</small></div><div class="stat-label">Séries</div></div>' +
+      '<div class="stat"><div class="stat-value">' + t.exDone + '<small>/' + day.exercises.length + '</small></div><div class="stat-label">Exercícios</div></div>' +
+      '</div>';
+
+    sheet({
+      title: 'Concluir ' + dayName(day) + '?',
+      message: t.done === 0 ? 'Nenhuma série marcada. Salvar mesmo assim?' : 'O treino vai para o histórico e as séries são zeradas. Cargas e notas ficam.',
+      html: html,
+      actions: [
+        { label: 'Salvar treino', value: true, style: 'btn-primary' },
+        { label: 'Cancelar', value: false, style: 'btn-plain' }
+      ]
+    }).then(function (ok) {
+      if (!ok) return;
+      var ct = condTimers[day.id];
+      state.history.unshift({
+        id: Date.now().toString(36),
+        date: new Date().toISOString(),
+        dayId: day.id,
+        label: day.label,
+        tag: day.tag || null,
+        title: day.title,
+        color: day.color,
+        setsDone: t.done,
+        setsTotal: t.total,
+        seconds: seconds,
+        exercises: day.exercises.map(function (ex) {
+          return {
+            id: ex.id, name: ex.name, reps: ex.reps, sets: ex.sets,
+            setsDone: setsFor(day.id, ex).filter(Boolean).length,
+            load: (ds.loads[ex.id] || '').trim(),
+            note: (ds.notes[ex.id] || '').trim()
+          };
+        }),
+        conditioning: day.conditioning ? {
+          title: day.conditioning.title,
+          rounds: ds.rounds,
+          seconds: ct && (ct.running || ct.base > 0) ? Math.max(0, Math.round(condElapsed(ct))) : null
+        } : null
+      });
+      state.history.sort(byDateDesc);
+      clearDay(day.id);
+      saveState();
+      renderTreino();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      toast('Treino salvo no histórico 💪');
     });
-
-    var msg = done === 0
-      ? 'Nenhuma série marcada. Concluir o treino de ' + day.label + ' mesmo assim?'
-      : 'Concluir o treino de ' + day.label + ' (' + done + ' de ' + total + ' séries)? Ele vai para o histórico e as séries serão zeradas.';
-    if (!window.confirm(msg)) return;
-
-    var cond = day.conditioning;
-    var t = condTimers[day.id];
-    var entry = {
-      id: Date.now().toString(36),
-      date: new Date().toISOString(),
-      dayId: day.id,
-      label: day.label,
-      title: day.title,
-      color: day.color,
-      setsDone: done,
-      setsTotal: total,
-      exercises: exercises,
-      conditioning: cond ? {
-        title: cond.title,
-        rounds: ds.rounds,
-        seconds: t && (t.running || t.base > 0) ? Math.max(0, Math.round(condElapsed(t))) : null
-      } : null
-    };
-
-    state.history.unshift(entry);
-    state.history.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
-
-    // zera séries e rounds; mantém cargas e observações para a próxima vez
-    ds.sets = {};
-    ds.rounds = 0;
-    resetCond(day.id);
-    stopRest();
-    saveState();
-    renderDay();
-    toast('Treino salvo no histórico 💪');
   }
 
-  function renderHistory() {
-    var list = $('historyList');
-    if (!state.history.length) {
-      list.innerHTML = '<div class="empty">Nenhum treino concluído ainda.<br>Toque em “Concluir treino” ao final do dia.</div>';
-      return;
-    }
-    list.innerHTML = state.history.map(function (h) {
-      var d = new Date(h.date);
-      var dateStr = isNaN(d) ? '' : d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }) +
-        ' · ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-      var exs = (h.exercises || []).map(function (ex) {
-        var right = (ex.setsDone || 0) + '/' + (ex.sets || 0) + (ex.load ? ' · ' + esc(ex.load) + ' kg' : '');
-        return '<div class="h-ex"><div>' + esc(ex.name) + (ex.note ? '<div class="h-ex-note">' + esc(ex.note) + '</div>' : '') +
-          '</div><div class="h-ex-right">' + right + '</div></div>';
-      }).join('');
-      var cond = '';
-      if (h.conditioning) {
-        cond = '<div class="h-ex"><div>' + esc(h.conditioning.title) + '</div><div class="h-ex-right">' +
-          (h.conditioning.rounds ? h.conditioning.rounds + ' rounds' : '') +
-          (h.conditioning.seconds ? (h.conditioning.rounds ? ' · ' : '') + fmtUp(h.conditioning.seconds) : '') +
-          '</div></div>';
-      }
-      return '' +
-        '<details class="history-item" data-color="' + esc(h.color) + '">' +
-          '<summary>' +
-            '<div><div class="h-date">' + esc(dateStr) + '</div>' +
-            '<div class="h-title">' + esc(h.label) + ' · ' + esc(h.title) + '</div></div>' +
-            '<span class="h-sets">' + (h.setsDone || 0) + '/' + (h.setsTotal || 0) + '</span>' +
-          '</summary>' +
-          exs + cond +
-          '<button type="button" class="h-delete" data-delete="' + esc(h.id) + '">Apagar este registro</button>' +
-        '</details>';
-    }).join('');
+  function clearDay(dayId) {
+    var ds = dayState(dayId);
+    ds.sets = {}; ds.rounds = 0; ds.startedAt = null;
+    resetCond(dayId);
+    Object.keys(exTimers).forEach(function (k) { if (k.indexOf(dayId + '|') === 0) delete exTimers[k]; });
+    Object.keys(openCards).forEach(function (k) { if (k.indexOf(dayId + '|') === 0) delete openCards[k]; });
+    stopRest();
   }
 
   /* =========================================================
-   * Backup: exportar / importar
+   * Tela: Histórico
+   * ======================================================= */
+  function streakWeeks() {
+    var weeks = {};
+    state.history.forEach(function (h) { weeks[weekStart(h.date)] = true; });
+    var w = weekStart(new Date());
+    var count = 0;
+    if (!weeks[w]) w = weekStart(w - 3 * 86400000);
+    while (weeks[w]) { count++; w = weekStart(w - 3 * 86400000); }
+    return count;
+  }
+
+  function renderHistory() {
+    var done = Object.keys(doneThisWeek()).length;
+    $('histStats').innerHTML =
+      '<div class="card stat"><div class="stat-value">' + done + '<small>/' + DAYS.length + '</small></div><div class="stat-label">Nesta semana</div></div>' +
+      '<div class="card stat"><div class="stat-value">' + streakWeeks() + '</div><div class="stat-label">Semanas seguidas</div></div>' +
+      '<div class="card stat"><div class="stat-value">' + state.history.length + '</div><div class="stat-label">Treinos no total</div></div>';
+
+    var list = $('historyList');
+    if (!state.history.length) {
+      list.innerHTML = '<p class="section-label">Treinos</p><div class="card empty"><strong>Nenhum treino ainda</strong>Ao terminar, toque em “Concluir treino” para salvar aqui.</div>';
+      return;
+    }
+
+    var html = '', lastMonth = '';
+    state.history.forEach(function (h) {
+      var d = new Date(h.date);
+      var month = d.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+      if (month !== lastMonth) {
+        if (lastMonth) html += '</div>';
+        html += '<p class="section-label">' + esc(month) + '</p><div class="h-group">';
+        lastMonth = month;
+      }
+      var name = h.tag ? 'Treino ' + h.tag + ' · ' + h.title : (h.label + ' · ' + h.title);
+      var when = d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: 'short' }) + ' · ' +
+        d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      var rows = (h.exercises || []).map(function (ex) {
+        return '<div class="h-row"><div>' + esc(ex.name) + (ex.note ? '<div class="h-row-note">' + esc(ex.note) + '</div>' : '') + '</div>' +
+          '<div class="h-row-right">' + (ex.setsDone || 0) + '/' + (ex.sets || 0) + (ex.load ? ' · ' + esc(ex.load) + ' kg' : '') + '</div></div>';
+      }).join('');
+      if (h.conditioning) {
+        rows += '<div class="h-row"><div>' + esc(h.conditioning.title) + '</div><div class="h-row-right">' +
+          (h.conditioning.rounds ? h.conditioning.rounds + ' rounds' : '') +
+          (h.conditioning.seconds ? (h.conditioning.rounds ? ' · ' : '') + fmtUp(h.conditioning.seconds) : '') + '</div></div>';
+      }
+      html += '<details class="card h-item"><summary>' +
+        '<span class="h-badge" data-color="' + esc(h.color) + '">' + esc(h.tag || (h.label || '?').charAt(0)) + '</span>' +
+        '<span class="h-info"><span class="h-title">' + esc(name) + '</span><span class="h-meta" style="display:block">' + esc(when) + '</span></span>' +
+        '<span class="h-right"><strong>' + (h.setsDone || 0) + '/' + (h.setsTotal || 0) + '</strong>' + (h.seconds ? fmtDuration(h.seconds) : 'séries') + '</span>' +
+        '</summary><div class="h-details">' + rows +
+        '<button type="button" class="btn btn-sm btn-danger h-delete" data-delete="' + esc(h.id) + '">Apagar registro</button></div></details>';
+    });
+    list.innerHTML = html + '</div>';
+  }
+
+  /* =========================================================
+   * Tela: Progresso
+   * ======================================================= */
+  function renderProgressView() {
+    var sel = $('progressSelect');
+    if (!progressExId) {
+      outer: for (var i = 0; i < DAYS.length; i++) {
+        for (var j = 0; j < DAYS[i].exercises.length; j++) {
+          if (loadSeries(DAYS[i].exercises[j].id).length) { progressExId = DAYS[i].exercises[j].id; break outer; }
+        }
+      }
+      if (!progressExId) progressExId = findDay(currentDayId).exercises[0].id;
+    }
+    sel.innerHTML = DAYS.map(function (d) {
+      return '<optgroup label="' + esc(dayName(d) + ' · ' + d.title) + '">' + d.exercises.map(function (ex) {
+        return '<option value="' + esc(ex.id) + '"' + (ex.id === progressExId ? ' selected' : '') + '>' + esc(ex.name) + '</option>';
+      }).join('') + '</optgroup>';
+    }).join('');
+    renderProgressContent();
+  }
+
+  function renderProgressContent() {
+    var box = $('progressContent');
+    var day = null;
+    DAYS.forEach(function (d) { if (findExercise(d, progressExId)) day = d; });
+    var color = COLORS[(day && day.color) || 'forca'];
+    var pts = loadSeries(progressExId);
+
+    if (!pts.length) {
+      box.innerHTML = '<div class="card empty" style="margin-top:10px"><strong>Sem registros de carga</strong>Preencha a carga deste exercício e conclua o treino para ver a evolução aqui.</div>';
+      return;
+    }
+
+    var last = pts[pts.length - 1], first = pts[0];
+    var best = Math.max.apply(null, pts.map(function (p) { return p.v; }));
+    var delta = last.v - first.v;
+    var deltaHtml = pts.length > 1
+      ? '<span class="delta ' + (delta > 0 ? 'up' : delta < 0 ? 'down' : '') + '">' + (delta > 0 ? '+' : '') + fmtKg(delta) + ' kg</span>'
+      : '';
+
+    box.innerHTML =
+      '<div class="card chart-card">' +
+        '<div class="chart-head"><div><div class="chart-value">' + fmtKg(last.v) + '<small>kg</small></div>' +
+          '<div class="chart-caption">Última carga · ' + new Date(last.date).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }) + '</div></div>' + deltaHtml + '</div>' +
+        chartSVG(pts, color) +
+      '</div>' +
+      '<div class="mini-stats">' +
+        '<div class="card stat"><div class="stat-value">' + fmtKg(best) + '<small> kg</small></div><div class="stat-label">Recorde</div></div>' +
+        '<div class="card stat"><div class="stat-value">' + fmtKg(first.v) + '<small> kg</small></div><div class="stat-label">Primeira</div></div>' +
+        '<div class="card stat"><div class="stat-value">' + pts.length + '</div><div class="stat-label">Sessões</div></div>' +
+      '</div>' +
+      '<p class="section-label">Registros</p>' +
+      '<div class="card list">' + pts.slice().reverse().slice(0, 8).map(function (p) {
+        return '<div class="list-row"><span>' + new Date(p.date).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: 'short' }) + '</span>' +
+          '<span class="r">' + esc(p.raw) + ' kg · ' + (p.setsDone || 0) + '/' + (p.sets || 0) + (p.v === best ? ' 🏆' : '') + '</span></div>';
+      }).join('') + '</div>';
+  }
+
+  function chartSVG(pts, color) {
+    var W = 320, H = 150, L = 30, R = 8, T = 10, B = 22;
+    var vals = pts.map(function (p) { return p.v; });
+    var min = Math.min.apply(null, vals), max = Math.max.apply(null, vals);
+    if (min === max) { min -= 5; max += 5; }
+    var pad = (max - min) * 0.15; min = Math.max(0, min - pad); max += pad;
+    var n = pts.length;
+    function x(i) { return n === 1 ? L + (W - L - R) / 2 : L + (i / (n - 1)) * (W - L - R); }
+    function y(v) { return T + (1 - (v - min) / (max - min)) * (H - T - B); }
+    var line = pts.map(function (p, i) { return (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(p.v).toFixed(1); }).join(' ');
+    var area = line + ' L' + x(n - 1).toFixed(1) + ' ' + (H - B) + ' L' + x(0).toFixed(1) + ' ' + (H - B) + ' Z';
+    var grid = [0, 0.5, 1].map(function (f) {
+      var v = min + (max - min) * f, yy = y(v);
+      return '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + yy + '" y2="' + yy + '" stroke="rgba(255,255,255,0.06)"/>' +
+        '<text x="' + (L - 6) + '" y="' + (yy + 3) + '" text-anchor="end">' + Math.round(v) + '</text>';
+    }).join('');
+    var dots = pts.map(function (p, i) {
+      var isLast = i === n - 1;
+      return '<circle cx="' + x(i) + '" cy="' + y(p.v) + '" r="' + (isLast ? 4.5 : 3) + '" fill="' + (isLast ? color : '#16181d') + '" stroke="' + color + '" stroke-width="2"/>';
+    }).join('');
+    function dlabel(p) { return new Date(p.date).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }); }
+    var xl = '<text x="' + x(0) + '" y="' + (H - 6) + '" text-anchor="' + (n === 1 ? 'middle' : 'start') + '">' + dlabel(pts[0]) + '</text>' +
+      (n > 1 ? '<text x="' + x(n - 1) + '" y="' + (H - 6) + '" text-anchor="end">' + dlabel(pts[n - 1]) + '</text>' : '');
+    return '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Gráfico de evolução de carga">' +
+      '<defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + color + '" stop-opacity="0.35"/><stop offset="1" stop-color="' + color + '" stop-opacity="0"/></linearGradient></defs>' +
+      grid + (n > 1 ? '<path d="' + area + '" fill="url(#cg)"/><path d="' + line + '" fill="none" stroke="' + color + '" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>' : '') +
+      dots + xl + '</svg>';
+  }
+
+  /* =========================================================
+   * Tela: Ajustes
+   * ======================================================= */
+  function renderSettings() {
+    $('setAutoRest').checked = state.settings.autoRest;
+    $('setSound').checked = state.settings.sound;
+    $('setWake').checked = state.settings.wake;
+    $('appVersion').textContent = APP_VERSION;
+    updateRestUI(false);
+  }
+
+  /* =========================================================
+   * Backup: exportar / importar / apagar
    * ======================================================= */
   function exportData() {
-    var payload = { app: 'ENDUR', version: 1, exportedAt: new Date().toISOString(), data: state };
-    var json = JSON.stringify(payload, null, 2);
-    var stamp = new Date().toISOString().slice(0, 10);
-    var filename = 'endur-backup-' + stamp + '.json';
+    var json = JSON.stringify({ app: 'ENDUR', version: 1, exportedAt: new Date().toISOString(), data: state }, null, 2);
+    var filename = 'endur-backup-' + new Date().toISOString().slice(0, 10) + '.json';
     var isTouch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-
-    // No iPhone, a planilha de compartilhamento tem "Salvar em Arquivos"
     try {
       var file = new File([json], filename, { type: 'application/json' });
       if (isTouch && navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -778,174 +999,251 @@
 
   function downloadBlob(text, filename) {
     try {
-      var blob = new Blob([text], { type: 'application/json' });
-      var url = URL.createObjectURL(blob);
+      var url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
       var a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click();
       setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1000);
-      toast('Backup gerado: ' + filename);
-    } catch (e) {
-      toast('Não foi possível exportar');
-    }
+      toast('Backup gerado');
+    } catch (e) { toast('Não foi possível exportar'); }
   }
 
   function importData(file) {
     if (!file) return;
     var reader = new FileReader();
     reader.onload = function () {
+      var raw;
       try {
         var parsed = JSON.parse(String(reader.result));
-        var raw = parsed && parsed.data ? parsed.data : parsed;
-        if (!raw || typeof raw !== 'object' || (!Array.isArray(raw.history) && !raw.days)) {
-          throw new Error('formato');
-        }
-        var n = Array.isArray(raw.history) ? raw.history.length : 0;
-        if (!window.confirm('Importar backup com ' + n + ' treino(s) no histórico? Isso substitui os dados atuais deste aparelho.')) return;
+        raw = parsed && parsed.data ? parsed.data : parsed;
+        if (!raw || typeof raw !== 'object' || (!Array.isArray(raw.history) && !raw.days)) throw new Error('formato');
+      } catch (e) { toast('Arquivo inválido'); return; }
+      var n = Array.isArray(raw.history) ? raw.history.length : 0;
+      confirmSheet('Importar backup?', 'Contém ' + n + ' treino(s). Isso substitui os dados atuais deste aparelho.', 'Importar').then(function (ok) {
+        if (!ok) return;
         state = normalizeState(raw);
         saveState();
         renderAll();
         toast('Dados importados');
-      } catch (e) {
-        toast('Arquivo inválido');
-      }
+      });
     };
     reader.onerror = function () { toast('Não foi possível ler o arquivo'); };
     reader.readAsText(file);
   }
 
   /* =========================================================
-   * Eventos
+   * Aviso de instalação (Safari no iPhone, fora do app)
    * ======================================================= */
-  function setView(view) {
-    currentView = view;
-    $('viewTreino').hidden = view !== 'treino';
-    $('viewHistorico').hidden = view !== 'historico';
-    Array.prototype.forEach.call(document.querySelectorAll('.view-btn'), function (b) {
-      var on = b.getAttribute('data-view') === view;
-      b.classList.toggle('is-active', on);
-      b.setAttribute('aria-selected', String(on));
-    });
-    $('dayTabs').hidden = view !== 'treino';
-    if (view === 'historico') renderHistory();
-    window.scrollTo(0, 0);
+  function isStandalone() {
+    return window.navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  }
+  function isIOS() {
+    return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   }
 
+  function renderInstallHint() {
+    var box = $('installHint');
+    if (!isIOS() || isStandalone() || state.settings.installDismissed) { box.innerHTML = ''; return; }
+    box.innerHTML = '<div class="install"><img src="./icons/apple-touch-icon.png?v=3" alt="">' +
+      '<div><strong>Instale o ENDUR</strong>Toque em Compartilhar e depois em “Adicionar à Tela de Início” para abrir em tela cheia e offline.</div>' +
+      '<button type="button" class="install-close" id="installClose" aria-label="Fechar">×</button></div>';
+  }
+
+  /* =========================================================
+   * Navegação
+   * ======================================================= */
+  var VIEW_TITLES = { treino: 'Treino', historico: 'Histórico', progresso: 'Progresso', ajustes: 'Ajustes' };
+
+  function setView(view) {
+    currentView = view;
+    Object.keys(VIEW_TITLES).forEach(function (v) { $('view-' + v).hidden = v !== view; });
+    $$('.tab').forEach(function (b) { b.classList.toggle('is-active', b.getAttribute('data-view') === view); });
+    var showDock = view === 'treino';
+    $('dock').hidden = !showDock;
+    document.body.classList.toggle('no-dock', !showDock);
+    if (view === 'treino') renderTreino();
+    if (view === 'historico') renderHistory();
+    if (view === 'progresso') renderProgressView();
+    if (view === 'ajustes') renderSettings();
+    window.scrollTo(0, 0);
+    updateTopbar();
+  }
+
+  function updateTopbar() {
+    var title = currentView === 'treino' ? dayName(findDay(currentDayId)) : VIEW_TITLES[currentView];
+    $('topbarTitle').textContent = title;
+    $('topbar').classList.toggle('is-solid', window.scrollY > 36);
+  }
+
+  /* =========================================================
+   * Eventos
+   * ======================================================= */
   function bindEvents() {
-    document.querySelector('.view-switch').addEventListener('click', function (e) {
-      var b = e.target.closest('.view-btn');
+    window.addEventListener('scroll', updateTopbar, { passive: true });
+
+    $('tabbar').addEventListener('click', function (e) {
+      var b = e.target.closest('.tab');
       if (b) setView(b.getAttribute('data-view'));
     });
 
-    $('dayTabs').addEventListener('click', function (e) {
-      var b = e.target.closest('.day-tab');
+    $('week').addEventListener('click', function (e) {
+      var b = e.target.closest('.wk');
       if (!b) return;
       currentDayId = b.getAttribute('data-day');
-      renderTabs();
-      renderDay();
-      window.scrollTo(0, 0);
+      renderTreino();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     });
 
-    // séries
+    $('installHint').addEventListener('click', function (e) {
+      if (!e.target.closest('#installClose')) return;
+      state.settings.installDismissed = true;
+      saveState();
+      renderInstallHint();
+    });
+
+    $('hero').addEventListener('click', function (e) {
+      if (e.target.closest('#btnStartSession')) startSession(currentDayId);
+    });
+
     $('exerciseList').addEventListener('click', function (e) {
-      var tb = e.target.closest('.ex-timer');
-      if (tb) { toggleExTimer(tb.getAttribute('data-timer')); return; }
-      var b = e.target.closest('.set-btn');
-      if (!b) return;
-      var exId = b.getAttribute('data-ex');
-      var idx = Number(b.getAttribute('data-set'));
+      var card = e.target.closest('.ex');
+      if (!card) return;
+      var exId = card.getAttribute('data-ex');
       var day = findDay(currentDayId);
-      var ex = day.exercises.filter(function (x) { return x.id === exId; })[0];
-      var sets = setsFor(day.id, ex);
-      sets[idx] = !sets[idx];
-      b.classList.toggle('is-done', sets[idx]);
-      b.setAttribute('aria-pressed', String(sets[idx]));
-      b.closest('.exercise').classList.toggle('is-done', sets.every(Boolean));
-      saveState();
-      renderProgress();
-      if (sets[idx]) startRest();
-    });
-
-    // carga e observação
-    $('exerciseList').addEventListener('input', function (e) {
-      var el = e.target;
-      var field = el.getAttribute('data-field');
-      if (!field) return;
-      dayState(currentDayId)[field][el.getAttribute('data-ex')] = el.value;
-      saveState();
-    });
-
-    // condicionamento
-    $('condBlock').addEventListener('click', function (e) {
-      var id = e.target.closest('button') && e.target.closest('button').id;
-      var day = findDay(currentDayId);
+      var ex = findExercise(day, exId);
       var ds = dayState(day.id);
-      if (id === 'tStart') startPauseCond();
-      else if (id === 'tReset') {
-        var t = condTimer(day.id);
-        if ((t.running || t.base !== 0) && !window.confirm('Zerar o timer?')) return;
-        resetCond(day.id);
-        updateCondUI(false);
-      } else if (id === 'rPlus') {
-        ds.rounds += 1; saveState(); renderRounds(day); beepShort();
-      } else if (id === 'rMinus') {
-        ds.rounds = Math.max(0, ds.rounds - 1); saveState(); renderRounds(day);
+      var key = cardKey(day.id, exId);
+
+      if (e.target.closest('.ex-head')) {
+        openCards[key] = isCollapsed(day, ex);
+        rerenderCard(exId);
+        return;
+      }
+
+      if (e.target.closest('.ex-timer')) { toggleExTimer(exId); return; }
+
+      var step = e.target.closest('[data-step]');
+      if (step) {
+        var cur = parseLoad(ds.loads[exId]);
+        if (cur == null) { var last = lastLoadFor(exId); cur = last ? parseLoad(last.load) || 0 : 0; }
+        var next = Math.max(0, cur + Number(step.getAttribute('data-step')) * LOAD_STEP);
+        ds.loads[exId] = fmtKg(next);
+        card.querySelector('input[data-field="loads"]').value = ds.loads[exId];
+        saveState();
+        return;
+      }
+
+      var setBtn = e.target.closest('.set');
+      if (setBtn) {
+        var idx = Number(setBtn.getAttribute('data-set'));
+        var sets = setsFor(day.id, ex);
+        sets[idx] = !sets[idx];
+        setBtn.classList.toggle('is-done', sets[idx]);
+        setBtn.setAttribute('aria-pressed', String(sets[idx]));
+        saveState();
+        updateHeroProgress();
+        if (sets[idx]) {
+          startSession(day.id);
+          if (state.settings.autoRest) startRest();
+        }
+        var allDone = sets.every(Boolean);
+        if (allDone !== card.classList.contains('is-done')) {
+          delete openCards[key];
+          if (allDone) setTimeout(function () { rerenderCard(exId); }, 350); else rerenderCard(exId);
+        }
       }
     });
 
-    $('btnResetDay').addEventListener('click', function () {
-      var day = findDay(currentDayId);
-      if (!window.confirm('Recomeçar o treino de ' + day.label + '? As séries marcadas e os rounds serão zerados (cargas e observações ficam).')) return;
-      var ds = dayState(day.id);
-      ds.sets = {};
-      ds.rounds = 0;
-      resetCond(day.id);
-      stopRest();
+    $('exerciseList').addEventListener('input', function (e) {
+      var el = e.target, field = el.getAttribute('data-field');
+      if (!field) return;
+      var exId = el.closest('.ex').getAttribute('data-ex');
+      dayState(currentDayId)[field][exId] = el.value;
       saveState();
-      renderDay();
+    });
+
+    $('condBlock').addEventListener('click', function (e) {
+      var b = e.target.closest('button');
+      if (!b) return;
+      var day = findDay(currentDayId), ds = dayState(day.id);
+      if (b.id === 'tStart') startPauseCond();
+      else if (b.id === 'tReset') {
+        var t = condTimer(day.id);
+        if (!(t.running || t.base !== 0)) return;
+        confirmSheet('Zerar o timer?', '', 'Zerar', true).then(function (ok) { if (ok) { resetCond(day.id); updateCondUI(false); } });
+      } else if (b.id === 'rPlus') { ds.rounds += 1; saveState(); renderRounds(day); beepShort(); }
+      else if (b.id === 'rMinus') { ds.rounds = Math.max(0, ds.rounds - 1); saveState(); renderRounds(day); }
     });
 
     $('btnFinish').addEventListener('click', finishDay);
 
+    $('btnResetDay').addEventListener('click', function () {
+      var day = findDay(currentDayId);
+      confirmSheet('Recomeçar ' + dayName(day) + '?', 'Séries, rounds e o cronômetro da sessão são zerados. Cargas e notas ficam.', 'Recomeçar', true).then(function (ok) {
+        if (!ok) return;
+        clearDay(day.id);
+        saveState();
+        renderTreino();
+      });
+    });
+
     // descanso
-    document.querySelector('.rest-presets').addEventListener('click', function (e) {
-      var b = e.target.closest('.rest-preset');
+    function pickRest(e) {
+      var b = e.target.closest('[data-rest]');
       if (!b) return;
       state.settings.rest = Number(b.getAttribute('data-rest'));
       saveState();
       if (rest.running) startRest(); else { rest.finished = false; updateRestUI(false); }
-    });
+    }
+    document.querySelector('.dock-presets').addEventListener('click', pickRest);
+    $('setRest').addEventListener('click', pickRest);
+    $('restToggle').addEventListener('click', function () { if (rest.running) stopRest(); else startRest(); });
 
-    $('restToggle').addEventListener('click', function () {
-      unlockAudio();
-      if (rest.running) stopRest(); else startRest();
+    // ajustes
+    $('setAutoRest').addEventListener('change', function (e) { state.settings.autoRest = e.target.checked; saveState(); });
+    $('setSound').addEventListener('change', function (e) { state.settings.sound = e.target.checked; saveState(); if (e.target.checked) beepShort(); });
+    $('setWake').addEventListener('change', function (e) {
+      state.settings.wake = e.target.checked; saveState();
+      if (e.target.checked) requestWakeLock(); else releaseWakeLock();
+    });
+    $('btnExport').addEventListener('click', exportData);
+    $('fileImport').addEventListener('change', function (e) { importData(e.target.files && e.target.files[0]); e.target.value = ''; });
+    $('btnWipe').addEventListener('click', function () {
+      confirmSheet('Apagar todos os dados?', 'Histórico, cargas e ajustes deste aparelho serão apagados. Isso não pode ser desfeito.', 'Apagar tudo', true).then(function (ok) {
+        if (!ok) return;
+        state = defaultState();
+        Object.keys(condTimers).forEach(resetCond);
+        exTimers = {}; openCards = {}; progressExId = null;
+        stopRest();
+        saveState();
+        renderAll();
+        toast('Dados apagados');
+      });
     });
 
     // histórico
     $('historyList').addEventListener('click', function (e) {
       var b = e.target.closest('[data-delete]');
       if (!b) return;
-      if (!window.confirm('Apagar este registro do histórico?')) return;
-      var id = b.getAttribute('data-delete');
-      state.history = state.history.filter(function (h) { return h.id !== id; });
-      saveState();
-      renderHistory();
+      confirmSheet('Apagar registro?', 'Este treino sai do histórico.', 'Apagar', true).then(function (ok) {
+        if (!ok) return;
+        var id = b.getAttribute('data-delete');
+        state.history = state.history.filter(function (h) { return h.id !== id; });
+        saveState();
+        renderHistory();
+      });
     });
 
-    $('btnExport').addEventListener('click', exportData);
-    $('fileImport').addEventListener('change', function (e) {
-      importData(e.target.files && e.target.files[0]);
-      e.target.value = '';
-    });
+    // progresso
+    $('progressSelect').addEventListener('change', function (e) { progressExId = e.target.value; renderProgressContent(); });
+
+    // folha
+    $('sheetBackdrop').addEventListener('click', function () { closeSheet(null); });
   }
 
   function renderAll() {
-    renderTabs();
-    renderDay();
+    setView(currentView);
     updateRestUI(false);
-    if (currentView === 'historico') renderHistory();
   }
 
   /* =========================================================
@@ -953,13 +1251,11 @@
    * ======================================================= */
   bindEvents();
   renderAll();
+  if (anyRunning()) ensureTicking();
 
-  // Service worker (só funciona em HTTPS ou localhost)
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {
-      navigator.serviceWorker.register('./sw.js').catch(function (e) {
-        console.warn('Service worker não registrado', e);
-      });
+      navigator.serviceWorker.register('./sw.js').catch(function (e) { console.warn('Service worker não registrado', e); });
     });
   }
 })();

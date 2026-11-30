@@ -19,21 +19,30 @@ ENDUR/
 
 ## O que o app faz
 
-- Abas SEG a SEX (Treinos A a E). O app abre no treino do dia, e no sábado e no domingo abre no Treino A (SEG).
-- Exercícios combinados com cardio (ex.: "+ Corrida na esteira · 500 m") mostram essa parte em laranja. Cada botão de série vale um round do combinado.
-- Exercícios com tempo (Escalada 5 min, Prancha 1 min, Remo 90 s, Air bike 90 s) têm um botão de contagem regressiva no próprio cartão.
-- Cada exercício tem botões de série, campo de carga (kg) e campo de observação. Ao lado do campo de carga aparece a **última carga usada** (vinda do histórico).
-- Barra de progresso do dia, botão **Recomeçar o dia** (zera as séries e mantém cargas e observações) e botão **Concluir treino** (salva no histórico).
-- Descanso fixo no rodapé (60 s / 90 s / 2 min). Ele começa sozinho quando você marca uma série.
-- Timer do condicionamento conforme `data.js`: EMOM (minuto atual + estação da vez), AMRAP (regressivo), intervalado (forte/leve com rounds) e cronômetro progressivo. Todos têm contador de rounds e contagem 3‑2‑1 antes de começar.
+Visual no estilo de app do iPhone: barra de abas embaixo, título grande que encolhe ao rolar, janelas que sobem de baixo e tema escuro.
+
+**Treino**
+- Seletor da semana SEG a SEX (Treinos A a E), com ✓ nos treinos já feitos nesta semana. O app abre no treino do dia, e no sábado e no domingo abre no Treino A.
+- Resumo do dia com anel de progresso e **cronômetro da sessão**. Ele começa ao tocar em "Iniciar treino" ou ao marcar a primeira série.
+- Cartões compactos com séries, carga com botões **− / +** (2,5 kg), nota e a **última carga** usada. Quando todas as séries estão feitas, o cartão fecha sozinho. Toque no título para abrir de novo.
+- Cardio combinado (ex.: "Corrida na esteira · 500 m") aparece em laranja, e cada série vale um round. Exercícios com tempo (Escalada, Prancha, Remo, Air bike) têm um timer no próprio cartão.
+- Descanso flutuante acima da barra de abas (60 s / 90 s / 2 min), que começa sozinho ao marcar uma série.
+- **Concluir treino** mostra um resumo (duração, séries, exercícios) e salva no histórico.
+- Bloco de condicionamento opcional em `data.js`: EMOM, AMRAP, intervalado ou cronômetro, com contador de rounds.
+
+**Histórico:** estatísticas (treinos nesta semana, semanas seguidas, total) e lista por mês com duração e cargas.
+
+**Progresso:** escolha um exercício e veja o gráfico de evolução da carga, com recorde, primeira carga, variação e registros.
+
+**Ajustes:** descanso padrão, descanso automático, sons, manter tela ligada, exportar/importar backup e apagar dados.
+
 - Bipes nas trocas. O áudio é liberado no primeiro toque na tela, por exigência do iOS.
   > No iPhone o **botão de silencioso (lateral)** também silencia o Web Audio. Para ouvir os bipes, deixe o som ligado.
-- A tela fica ligada durante o treino (Screen Wake Lock, iOS 16.4+). Se o aparelho não suportar, o app simplesmente segue sem isso.
-- **Histórico** com os treinos concluídos, do mais recente para o mais antigo. Toque num treino para ver os detalhes.
-- **Exportar / Importar dados** em `.json`.
+- A tela fica ligada durante o treino (Screen Wake Lock, iOS 16.4+). Se o aparelho não suportar, o app segue sem isso.
+- Aberto pelo Safari, o app mostra um aviso ensinando a instalar na Tela de Início.
 
 Os dados ficam no `localStorage` do aparelho, na chave `endur.v1`. Não tem login nem servidor.
-**Faça backup de vez em quando** (Histórico → Exportar dados → "Salvar em Arquivos"). Se você apagar o app da Tela de Início, o iOS apaga os dados junto.
+**Faça backup de vez em quando** (Ajustes → Exportar backup → "Salvar em Arquivos"). Se você apagar o app da Tela de Início, o iOS apaga os dados junto.
 
 ---
 
@@ -82,7 +91,7 @@ Use `conditioning: null` para um dia sem bloco.
 No início do `sw.js`:
 
 ```js
-const CACHE_NAME = 'endur-v3';   // → mude para 'endur-v4', depois 'endur-v5'...
+const CACHE_NAME = 'endur-v4';   // → mude para 'endur-v5', depois 'endur-v6'...
 ```
 
 O service worker serve tudo do cache (é isso que faz funcionar offline). Se a versão não mudar, o iPhone continua mostrando os arquivos antigos.
@@ -102,12 +111,12 @@ Resultado esperado: `Serving HTTP on :: port 8000 (http://[::]:8000/) ...`. Deix
 
 Abra **http://localhost:8000** no Chrome ou no Edge e confira:
 
-- [ ] Abre na aba do dia de hoje (no domingo, SEG). A aba de hoje tem um pontinho.
-- [ ] Marcar uma série pinta o botão, atualiza "X de Y séries feitas" e inicia o descanso no rodapé, com bipes no 3‑2‑1 e no fim.
+- [ ] Abre no treino de hoje (no sábado e no domingo, Treino A). O dia de hoje tem um pontinho no seletor da semana.
+- [ ] Marcar uma série pinta o botão, atualiza "X de Y séries feitas" e inicia o descanso flutuante e o cronômetro da sessão, com bipes no 3‑2‑1 e no fim.
 - [ ] Digitar uma carga e apertar **F5** mantém a carga e as séries.
 - [ ] Os botões de timer dos exercícios funcionam (ex.: SEG "⏱ Escalada 5:00", QUA "⏱ Remo 1:30"): contam regressivamente, bipam no 3‑2‑1 e no fim, e param quando tocados de novo.
-- [ ] **Concluir treino** leva o treino para a tela **Histórico**, e a carga aparece como "últ. X kg" no exercício.
-- [ ] **Exportar dados** baixa o `.json`, e **Importar dados** com esse arquivo restaura tudo.
+- [ ] **Concluir treino** mostra o resumo e, ao salvar, o treino aparece em **Histórico**, a carga aparece como "Últ. X kg" no exercício e o gráfico aparece em **Progresso**.
+- [ ] Em **Ajustes**, "Exportar backup" baixa o `.json`, e "Importar backup" com esse arquivo restaura tudo.
 - [ ] F12 → aba **Application**: em *Manifest*, o nome ENDUR e os ícones aparecem sem erro. Em *Service workers*, o `sw.js` está "activated". Marque *Offline* e recarregue: o app continua abrindo.
 - [ ] F12 → ícone de celular (Ctrl+Shift+M) → escolha "iPhone 14 Pro" para ver o layout no tamanho do iPhone.
 
@@ -144,7 +153,7 @@ No GitHub, abra o repositório e vá em **Settings → Pages**. Em *Build and de
 
 ### Publicar alterações
 
-1. Suba a versão do cache no `sw.js` (ex.: `endur-v3` → `endur-v4`).
+1. Suba a versão do cache no `sw.js` (ex.: `endur-v4` → `endur-v5`).
 2. No PowerShell, dentro da pasta `ENDUR`, rode um comando de cada vez:
 
 ```powershell

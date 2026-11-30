@@ -3,7 +3,7 @@
  * IMPORTANTE: sempre que mudar QUALQUER arquivo do app, suba a versão abaixo
  * (endur-v1 → endur-v2 → ...). É isso que faz o iPhone baixar a atualização.
  */
-const CACHE_NAME = 'endur-v3';
+const CACHE_NAME = 'endur-v4';
 
 const ASSETS = [
   './',
